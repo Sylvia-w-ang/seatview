@@ -11,6 +11,16 @@ Needs Node 22.13 or newer. There is nothing to install.
 
 Settings: `PORT`, `DB_PATH` (default `seatview.db`), `SECURE_COOKIES=1` when served over HTTPS.
 
+## Put it online
+
+`render.yaml` sets the site up on [Render](https://render.com), with the database on a permanent disk. This is a paid plan.
+
+1. Sign in to the Render dashboard with GitHub, and give it access to this repository.
+2. Choose **New**, then **Blueprint**, and pick this repository.
+3. Check the price shown, then deploy. The site's address appears on the service's page.
+
+Later pushes to `main` redeploy the site; bookings stay on the disk. Run one copy only, since the database is a single file.
+
 ## How it fits together
 
 | File | What it does |

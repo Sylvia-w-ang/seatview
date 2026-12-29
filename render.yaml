@@ -1,0 +1,20 @@
+# Render Blueprint: runs the full site with its database on a permanent disk.
+# The plan is left out on purpose: Render then uses its smallest paid one, and free services can't have a disk.
+services:
+  - type: web
+    name: seatview
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DB_PATH
+        value: /var/data/seatview.db
+      - key: SECURE_COOKIES
+        value: "1"
+    disk:
+      name: seatview-data
+      mountPath: /var/data
+      sizeGB: 1
