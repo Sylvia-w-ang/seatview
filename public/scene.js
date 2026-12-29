@@ -1,7 +1,7 @@
 // The view from a seat: builds each venue in three.js from the same geometry as the seat map.
 import * as T from './vendor/three.module.min.js';
 import { BUILDINGS } from './buildings.js';
-import { building, interior, ribbonTex, suiteTex } from './arena.js';
+import { building, interior, ribbonTex, suiteTex, frontOf } from './arena.js';
 
 export const C = c => new T.Color(c);
 export const lam = (color, o = {}) => new T.MeshLambertMaterial({ color, ...o });
@@ -351,10 +351,12 @@ export class SeatView {
     this.controls();
   }
   /** Put both cameras back to where they start. */
-  home() { this.panX = this.panY = 0; this.yaw = this.pitch = 0; this.fov = 62; const hall = this.v?.key === 'theatre'; this.turn = hall ? 1.15 : .62; this.tilt = hall ? .85 : .66; this.reach = 1; }
+  /** Where the camera stands before anyone turns it: the main entrance with the roof on, the long side of the court with it off. */
+  side() { const f = this.roof ? frontOf(this.event.at) : undefined; return f === undefined ? .62 : (90 - f) * Math.PI / 180 + .42; }
+  home() { this.panX = this.panY = 0; this.yaw = this.pitch = 0; this.fov = 62; const hall = this.v?.key === 'theatre'; this.turn = hall ? 1.15 : .62; this.auto = true; if (this.nba) this.turn = this.side(); this.tilt = hall ? .85 : .66; this.reach = 1; }
   load(event, v, venueName) {
     if (this.event === event) return;
-    this.dispose(); this.event = event; this.v = v; this.seat = null; this.hoverSeat = this.focus = null; this.mode = this.look_ = 'model'; this.roof = false; this.home();
+    this.dispose(); this.event = event; this.v = v; this.seat = null; this.hoverSeat = this.focus = null; this.mode = this.look_ = 'model'; this.roof = false; this.nba = !!BUILDINGS[event.at]; this.home();
     const L = this.L = { ...LOOK[event.stage], ...(event.trim && { seat: seatColor(event) }) }, sc = this.scene = new T.Scene(), shell = this.shell = sc.shell = new T.Group(); sc.add(shell);
     this.nba = !!BUILDINGS[event.at]; this.prices = false; this.r.toneMapping = this.nba ? T.NeutralToneMapping : T.NoToneMapping; this.r.toneMappingExposure = 1.05; this.r.shadowMap.enabled = this.nba; this.r.shadowMap.autoUpdate = false; this.r.shadowMap.type = T.PCFSoftShadowMap;
     // Light for the event, and plain daylight for the model
@@ -365,7 +367,7 @@ export class SeatView {
     if (L.tint) { const f = new T.DirectionalLight('#fff', .9); f.position.set(50, 40, 0); own.add(f); }
     day.add(new T.HemisphereLight('#ffffff', '#b9a9c2', 1.6)); const s1 = new T.DirectionalLight('#fff4e6', 1.6); s1.position.set(50, 90, 70); day.add(s1);
     if (this.nba) { // evening sun outside; inside, the court under its lights and the stands falling into shade
-      day.children[0].color.set('#d3daff'); day.children[0].groundColor.set('#5b4a5e'); day.children[0].intensity = 1.15; s1.color.set('#fff0dc'); s1.intensity = 2.6; s1.position.set(120, 95, 110); s1.castShadow = true; Object.assign(s1.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 20, far: 420 }); s1.shadow.mapSize.set(2048, 2048); s1.shadow.bias = -.0008; s1.shadow.normalBias = .6;
+      day.children[0].color.set('#d3daff'); day.children[0].groundColor.set('#5b4a5e'); day.children[0].intensity = 1.15; s1.color.set('#fff0dc'); s1.intensity = 2.6; const f = frontOf(event.at) ?? 90, sunny = (f - 47) * Math.PI / 180; s1.position.set(163 * Math.cos(sunny), 95, 163 * Math.sin(sunny)); /* the sun stands on the side you see first */ s1.castShadow = true; Object.assign(s1.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 20, far: 420 }); s1.shadow.mapSize.set(2048, 2048); s1.shadow.bias = -.0008; s1.shadow.normalBias = .6;
       const pm = new T.PMREMGenerator(this.r), dusk = canvasTex(256, 128, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#4a4b86'); g.addColorStop(.3, '#a57ca6'); g.addColorStop(.47, '#ffd9ae'); g.addColorStop(.52, '#8a7484'); g.addColorStop(1, '#4b4656'); x.fillStyle = g; x.fillRect(0, 0, w, h); }); dusk.mapping = T.EquirectangularReflectionMapping; this.env = pm.fromEquirectangular(dusk); sc.environment = this.env.texture; dusk.dispose(); pm.dispose(); // what the glass reflects
       const spot = this.spot = new T.SpotLight('#fff4e2', 3.2, 0, .62, .55, 0); spot.position.set(0, 34, 0); sc.add(spot, spot.target); const fill = this.fill = new T.PointLight('#ffe9cf', 26, 0, .9); fill.position.set(0, 10, 0); sc.add(fill);
     }
@@ -391,7 +393,8 @@ export class SeatView {
       this.close = new T.InstancedMesh(join(c), new T.MeshStandardMaterial({ vertexColors: true, roughness: .5 }), 500); this.close.count = 0; this.close.frustumCulled = false; sc.add(this.close); this.swapped = [];
     }
     this.lifted = 1; this.dress(); clearTimeout(this.opening);
-    if (this.nba && !this.calm.matches) { this.roof = true; this.lifted = 0; this.dress(); this.opening = setTimeout(() => { if (this.roof && this.mode === 'model') { this.setRoof(false); this.onRoof?.(); } }, 1500); } // see the arena first, then the roof lifts off
+    if (this.nba && !this.calm.matches) { this.roof = true; this.turn = this.side(); this.lifted = 0; this.dress(); const wait = this.opening = setTimeout(() => {}, 6e4); // the clock starts once the building is on the screen
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (this.opening === wait) { clearTimeout(wait); this.opening = setTimeout(() => { if (this.roof && this.mode === 'model') { this.setRoof(false); this.onRoof?.(); } }, 1800); } })); } // see the arena first, then the roof lifts off
   }
   /** Swap the simple chairs near you for detailed ones, and back. */
   upClose(on) {
@@ -434,9 +437,9 @@ export class SeatView {
     if (this.look_ === 'model') { this.dress(); this.draw(); } }
   setRoof(on) {
     this.roof = on; clearTimeout(this.opening); this.opening = null; if (!this.nba) { this.dress(); return this.draw(); }
-    cancelAnimationFrame(this.lifting); const from = this.lifted, to = on ? 0 : 1, t0 = performance.now(), full = this.site.full;
+    cancelAnimationFrame(this.lifting); const from = this.lifted, to = on ? 0 : 1, t0 = performance.now(), full = this.site.full, turn = this.turn; if (this.auto) this.turn = this.side();
     const step = now => { const t = this.calm.matches ? 1 : Math.min(1, (now - t0) / 1300), k = t * t * (3 - 2 * t); this.lifted = from + (to - from) * k; full.position.y = this.lifted ** 2 * 150; if (t === 1) this.dress(); this.draw(); if (t < 1 && this.site?.full === full) this.lifting = requestAnimationFrame(step); };
-    this.lifted = Math.max(.001, Math.min(.999, from)); this.dress(); this.lifting = requestAnimationFrame(step); if (this.mode === 'model' && !this.focus) this.fly_();
+    this.lifted = Math.max(.001, Math.min(.999, from)); this.dress(); this.lifting = requestAnimationFrame(step); if (this.mode === 'model' && !this.focus) this.fly_(Math.abs(this.turn - turn) > .2);
   }
   setPrices(on) { this.prices = on; this.paint(); this.draw(); }
   /** Where the camera belongs right now. */
@@ -482,17 +485,21 @@ export class SeatView {
     if (this.mode === 'model') this.fly_();
   }
   /** Fly from the current view to where pose() now says to be. */
-  fly_() {
+  fly_(round) {
     cancelAnimationFrame(this.fly); this.busy = null; this.onVeil?.(0);
     const sit = this.mode === 'seat' && this.look_ === 'model' && this.now && !this.calm.matches; this.intro = sit ? 1 : 0;
     const to = this.pose(), from = this.now, change = this.look_ !== this.mode, arrive = () => { if (this.look_ !== this.mode) { this.look_ = this.mode; this.dress(); } };
     if (!from || this.calm.matches) { arrive(); this.draw(); return this.live(); }
-    const t0 = performance.now(), ms = sit ? 2400 : change ? 1300 : 800, lift = change ? 0 : Math.min(6, from.p.distanceTo(to.p) * .12), when = this.mode === 'seat' ? .72 : .2;
+    const t0 = performance.now(), ms = sit ? 2400 : change ? 1300 : round ? 1500 : 800, lift = change ? 0 : Math.min(6, from.p.distanceTo(to.p) * .12), when = this.mode === 'seat' ? .72 : .2;
+    // Going round the building instead of through it: the way there is an arc about the middle of the court
+    const eye = p => new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(p, new T.Vector3(0, 10, 0), UP)), arc = round && [from, to].map(({ p, q }) => ({ a: Math.atan2(p.x, p.z), r: Math.hypot(p.x, p.z), y: p.y, q: eye(p).invert().multiply(q) }));
+    if (arc) { const d = arc[1].a - arc[0].a; arc[1].a -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; }
     const step = now => {
       const t = Math.min(1, (now - t0) / ms), k = t * t * (3 - 2 * t);
       if (t >= when) arrive();
       this.busy = t < 1 ? { p: from.p.clone().lerp(to.p, k), q: from.q.clone().slerp(to.q, k), fov: from.fov + (to.fov - from.fov) * k, near: Math.min(from.near, to.near), far: 1200 } : null;
-      if (this.busy) this.busy.p.y += Math.sin(Math.PI * k) * lift;
+      if (this.busy && arc) { const [A, B] = arc, mix = n => A[n] + (B[n] - A[n]) * k; this.busy.p.set(Math.sin(mix('a')) * mix('r'), mix('y'), Math.cos(mix('a')) * mix('r')); this.busy.q.copy(eye(this.busy.p)).multiply(A.q.clone().slerp(B.q, k)); }
+      else if (this.busy) this.busy.p.y += Math.sin(Math.PI * k) * lift;
       if (change) this.onVeil?.(Math.max(0, 1 - Math.abs(t - when) / .17)); // the lights dim while day turns to night
       this.render(); if (t < 1) this.fly = requestAnimationFrame(step); else this.live();
     };
@@ -568,7 +575,7 @@ export class SeatView {
   }
   look(dx, dy) {
     if (this.mode === 'model' && this.focus) { this.panX -= dx * this.dist; this.panY += dy * this.dist; }
-    else if (this.mode === 'model') { this.turn -= dx * 2.2; this.tilt = Math.max(.08, Math.min(1.5, this.tilt + dy * 2.2)); }
+    else if (this.mode === 'model') { this.auto = false; this.turn -= dx * 2.2; this.tilt = Math.max(.08, Math.min(1.5, this.tilt + dy * 2.2)); }
     else { this.yaw += dx; this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + dy)); }
     this.draw();
   }
