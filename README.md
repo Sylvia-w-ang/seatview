@@ -15,6 +15,9 @@ Settings: `PORT`, `DB_PATH` (default `seatview.db`), `SECURE_COOKIES=1` when ser
 
 ## Keep the schedule current
 
+GitHub does this every morning (`.github/workflows/schedule.yml`): it downloads the schedule, runs the tests, and publishes any change.
+If something looks wrong it publishes nothing, and the failed run shows under **Actions**. To do it by hand:
+
     npm run schedule
 
 This downloads the season from ESPN's public schedule into `public/games.js`, checks each game against both teams' lists, and reports games

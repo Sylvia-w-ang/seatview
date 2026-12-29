@@ -22,6 +22,8 @@ const venues = new Map();
 let toastTimer;
 function toast(msg) { $('toast').textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 4500); }
 
+const findGame = id => store.events.find(x => x.id === id || x.was === id);
+
 // ---------- Home: the map and the games ----------
 const upcoming = () => store.events.filter(e => onSale(e)).sort((a, b) => a.date.slice(0, 10) < b.date.slice(0, 10) ? -1 : a.date.slice(0, 10) > b.date.slice(0, 10) ? 1 : tip(a) - tip(b));
 const SHIFT = { NYK: [-8, -5], BKN: [8, 5], LAL: [4, -7], LAC: [-5, 6] }; // two arenas in one city, pulled apart
@@ -240,17 +242,18 @@ async function showTickets() {
   $('orders').textContent = 'Loading…'; let orders;
   try { orders = await store.orders(); } catch (x) { $('orders').textContent = x.message; return; }
   $('orders').innerHTML = orders.flatMap(o => {
-    const e = store.events.find(x => x.id === o.eventId); if (!e) return [];
+    const e = findGame(o.eventId), [v, h] = o.eventId.toUpperCase().split('-').map(k => ARENAS[k]); if (!e && !(v && h)) return [];
+    const title = e ? e.title : `${v.nick} at ${h.nick}`, info = e ? `${when(e)}. ${e.place}` : 'This game is no longer on the schedule. It may have been postponed.';
     return o.tickets.map(t => {
       const [sec, row, n] = t.seat.split('-'), q = qrcode(0, 'M'); q.addData(t.code, 'Alphanumeric'); q.make();
-      return `<article class="tick"><div><div><h2>${esc(e.title)}</h2><p>${esc(when(e))}. ${esc(e.place)}</p></div><dl><div><dt>Section</dt><dd>${esc(sec)}</dd></div><div><dt>Row</dt><dd>${esc(row)}</dd></div><div><dt>Seat</dt><dd>${esc(n)}</dd></div></dl><p>${esc(o.name)}, ${money(t.price)}</p></div><aside>${q.createSvgTag({ cellSize: 4, margin: 4, scalable: true })}<span>Order ${esc(o.id)}</span></aside></article>`;
+      return `<article class="tick"><div><div><h2>${esc(title)}</h2><p>${esc(info)}</p></div><dl><div><dt>Section</dt><dd>${esc(sec)}</dd></div><div><dt>Row</dt><dd>${esc(row)}</dd></div><div><dt>Seat</dt><dd>${esc(n)}</dd></div></dl><p>${esc(o.name)}, ${money(t.price)}</p></div><aside>${q.createSvgTag({ cellSize: 4, margin: 4, scalable: true })}<span>Order ${esc(o.id)}</span></aside></article>`;
     });
   }).join('') || '<p>No tickets yet. <a href="#home">Find a game</a></p>';
 }
 
 // ---------- Wiring ----------
 function route() {
-  let id = location.hash.slice(1), e = store.events.find(x => x.id === id);
+  let id = location.hash.slice(1), e = findGame(id);
   if (e && !onSale(e)) { toast('That game has already been played.'); id = e.at; e = null; }
   const page = e ? 'event' : id === 'tickets' ? 'tickets' : 'home', was = !$('home').hidden;
   for (const p of ['home', 'event', 'tickets']) $(p).hidden = p !== page;

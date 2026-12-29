@@ -1,0 +1,34 @@
+# Checks the NBA schedule every morning and publishes any change.
+# If a check or a test fails, nothing is published and the site keeps yesterday's schedule.
+name: Refresh schedule
+on:
+  schedule:
+    - cron: '17 10 * * *' # 10:17 UTC, early morning in the US, after the last game has ended
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/schedule.yml]
+permissions:
+  contents: write
+  pages: write
+concurrency: schedule
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm run schedule
+      - run: npm test
+      - name: Publish
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if git diff --quiet; then echo 'Nothing changed.'; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qam "Refresh the NBA schedule"
+          git push
+          # A push made by a workflow doesn't rebuild GitHub Pages by itself
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

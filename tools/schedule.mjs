@@ -19,6 +19,8 @@ for (let i = 0; i < keys.length; i += 5) await Promise.all(keys.slice(i, i + 5).
   }
 }));
 
+const now = new Date().toISOString();
+if (![...seen.values()].some(g => g.date > now)) { console.log('The season is over: nothing to refresh.'); process.exit(); }
 const games = [];
 for (const [id, g] of seen) {
   const what = `${g.date.slice(0, 10)} ${g.away} at ${g.home}`;
@@ -31,17 +33,16 @@ for (const [id, g] of seen) {
   if (!g.timed) notes.unsure.push(what);
   // The date is the arena's own, so a late game isn't filed under tomorrow
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(g.date)).map(x => [x.type, x.value]));
-  games.push([`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`, g.away, g.home]);
+  games.push([`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`, g.away, g.home, +id]);
 }
 games.sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[2] < y[2] ? -1 : 1);
 if (games.length < 1100) throw new Error(`Only ${games.length} games found: something is wrong, so nothing was written.`);
 writeFileSync(new URL('../public/games.js', import.meta.url), `// The ${SEASON - 1}-${String(SEASON).slice(2)} NBA regular season. Made by tools/schedule.mjs from ESPN's schedule; don't edit by hand.
-// [tip-off in the arena's local time, visitors, home]
+// [tip-off in the arena's local time, visitors, home, ESPN's number for the game]
 export const UPDATED = '${new Date().toISOString().slice(0, 10)}';
 export const GAMES = [
 ${games.map(g => JSON.stringify(g)).join(',\n')}
 ];
 `);
-const now = new Date().toISOString();
-console.log(`${seen.size} games found, ${games.length} written, ${[...seen.values()].filter(g => g.date > now).length} still to play. Last: ${games.at(-1).join(' ')}`);
+console.log(`${seen.size} games found, ${games.length} written, ${[...seen.values()].filter(g => g.date > now).length} still to play. Last: ${games.at(-1).slice(0, 3).join(' ')}`);
 for (const [title, list] of [['Left out, not in the home team\'s arena (if a whole team is here, its arena was renamed: update arenas.js)', notes.elsewhere], ['Left out', notes.off], ['Tip-off time not final', notes.unsure]]) if (list.length) console.log(`${title}:\n  ${list.join('\n  ')}`);

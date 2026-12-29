@@ -3,9 +3,10 @@
 import { ARENAS } from './arenas.js';
 import { GAMES } from './games.js';
 
-export const EVENTS = GAMES.map(([date, away, home]) => {
+export const EVENTS = GAMES.map(([date, away, home, no]) => {
   const h = ARENAS[home], a = ARENAS[away];
-  return { id: `${away}-${home}-${date.slice(0, 10)}`.toLowerCase(), kind: 'sport', stage: 'basketball', venue: 'arena', title: `${a.nick} at ${h.nick}`, names: [h.nick, a.nick],
+  return { id: `${away}-${home}-${no}`.toLowerCase(), was: `${away}-${home}-${date.slice(0, 10)}`.toLowerCase(), // the number stays the same if the game moves; `was` keeps the first links working
+    kind: 'sport', stage: 'basketball', venue: 'arena', title: `${a.nick} at ${h.nick}`, names: [h.nick, a.nick],
     at: home, visitor: away, place: h.arena, date, tz: h.tz, seats: h.seats, lo: 35, hi: 650, home: h.colors[0], trim: h.colors[1], away: a.colors[0] };
 });
 export const MAX_SEATS = 8;
