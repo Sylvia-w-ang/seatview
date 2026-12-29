@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Seatview tickets</title>
+<meta name="claude:search" content="A ticket shop for concerts and sports games with sample events. A person picks a section and seats on a map, sees a 3D view of the stage or field from that exact seat, holds seats on a timer and gets tickets with QR codes. White and aubergine with coral accents. Also: box office, seat picker, seating chart, arena, stadium and theatre seat view.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#home">Seatview</a>
+  <a class="mine" href="#tickets">My tickets</a>
+</header>
+
+<main id="home" hidden>
+  <section class="hero" id="hero"></section>
+  <section class="list">
+    <div class="listhead"><h2>On sale</h2>
+      <div class="seg" role="group" aria-label="Show">
+        <button data-kind="" aria-pressed="true">All</button><button data-kind="concert" aria-pressed="false">Concerts</button><button data-kind="sport" aria-pressed="false">Sports</button>
+      </div></div>
+    <div id="events"></div>
+    <p class="note" id="demo-note">Sample events, teams and artists.</p>
+  </section>
+</main>
+
+<main id="event" hidden>
+  <div class="ehead"><a href="#home" class="back">All events</a><h1 id="e-title"></h1><p id="e-meta"></p></div>
+  <div class="work">
+    <section class="view" aria-label="View from the seat">
+      <div class="stagebox"><canvas id="view" tabindex="0" role="img" aria-label="3D view from the seat. Arrow keys look around, plus and minus zoom."></canvas>
+        <p id="v-load">Building the venue…</p>
+        <div class="vtop"><strong id="v-seat"></strong><span id="v-facts"></span></div>
+        <div class="vbtns"><button id="z-in" aria-label="Zoom in">+</button><button id="z-out" aria-label="Zoom out">−</button><button id="z-reset">Reset</button></div>
+      </div>
+      <div class="vbar"><span>Crowd</span><div class="seg" role="group" aria-label="Crowd">
+        <button data-crowd="seated" aria-pressed="true">Seated</button><button data-crowd="standing" aria-pressed="false">Standing</button><button data-crowd="empty" aria-pressed="false">Empty</button></div>
+        <span class="tip">Drag to look around</span></div>
+    </section>
+    <section class="pick" aria-label="Choose seats">
+      <div class="find">
+        <label>Tickets <select id="f-n"></select></label>
+        <label class="max">Up to <output id="f-out"></output><input type="range" id="f-max" step="5"></label>
+        <button id="f-go" class="dark">Find best seats</button>
+      </div>
+      <div class="maphead"><button id="m-back" hidden>All sections</button><strong id="m-title"></strong><span id="m-sub"></span></div>
+      <div id="map"></div>
+      <div id="key"></div>
+    </section>
+  </div>
+  <div class="tray" id="tray" hidden>
+    <div id="chips"></div>
+    <div class="pay"><span id="clock"></span><button id="t-buy" class="hot"></button></div>
+  </div>
+</main>
+
+<main id="tickets" hidden><h1>My tickets</h1><div id="orders"></div></main>
+
+<dialog id="checkout" aria-labelledby="c-title">
+  <form id="c-form" novalidate>
+    <h2 id="c-title">Checkout</h2><ul id="c-seats"></ul>
+    <label for="c-name">Name on the tickets</label><input id="c-name" autocomplete="name" maxlength="100" required>
+    <label for="c-email">Email</label><input id="c-email" type="email" autocomplete="email" maxlength="200" required>
+    <p id="c-err" role="alert"></p>
+    <p class="note">Test mode: no payment is taken and no email is sent.</p>
+    <div class="row"><button type="button" id="c-cancel">Keep looking</button><button class="hot" id="c-ok"></button></div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

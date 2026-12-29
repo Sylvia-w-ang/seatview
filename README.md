@@ -1,1 +1,37 @@
-# seatview
+# Seatview
+
+Ticketing for concerts and games. Pick a seat on the map and look around from it in 3D before you buy.
+
+## Run it
+
+Needs Node 22.13 or newer. There is nothing to install.
+
+    npm start        # http://localhost:3000
+    npm test
+
+Settings: `PORT`, `DB_PATH` (default `seatview.db`), `SECURE_COOKIES=1` when served over HTTPS.
+
+## How it fits together
+
+| File | What it does |
+| --- | --- |
+| `server.js` | API and SQLite database: holds, orders, tickets |
+| `public/catalog.js` | Sample events, hold length, seats per order |
+| `public/venues.js` | Geometry of every venue. The map, 3D view, prices and server all use it |
+| `public/scene.js` | The 3D view (three.js) |
+| `public/app.js`, `store.js` | The interface, and its link to the API |
+
+**No double selling.** Each held or sold seat is a row keyed on (event, seat), so the database refuses a second one.
+Holds last 8 minutes from the first seat. Prices are always worked out on the server.
+
+**Adding an event.** Add it to `EVENTS` in `catalog.js` using an existing `stage`; the server picks it up at the next start.
+Events already in the database are not updated from that file. A new kind of room needs a layout in `venues.js` and a `BUILD` entry in `scene.js`.
+Changing a venue's rows or sections changes its seat ids, so don't do that once real tickets are sold.
+
+## Before selling real tickets
+
+- **Payment.** `buy()` in `server.js` marks where to charge. No payment is taken today.
+- **Accounts and email.** Orders belong to the browser that bought them (a cookie), and nothing is emailed.
+- **Admin and door scanning.** There are no screens for adding events, refunds, or checking the QR codes at the gate.
+- **Sample sales.** Each event starts with made-up sold seats; remove the `presold` loop in `server.js`.
+- **Real venues.** The rooms are plausible inventions. A real one needs its measured seating plan.

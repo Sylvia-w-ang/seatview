@@ -1,0 +1,12 @@
+{
+  "name": "seatview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ticketing for concerts and games, with a 3D preview of the view from every seat",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

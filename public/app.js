@@ -1,0 +1,234 @@
+import { VENUE_NAMES, MAX_SEATS } from './catalog.js';
+import { buildVenue, bestSeats, describe, rowName } from './venues.js';
+import { SeatView } from './scene.js';
+import { openStore } from './store.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const money = n => '$' + n.toLocaleString('en');
+const when = d => new Date(d).toLocaleString('en', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const day = d => new Date(d).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
+const seatText = s => `Section ${s.sec.id}, row ${rowName(s.r)}, seat ${s.k + 1}`;
+
+let store, view, venue, event, section = null, seen = null, maxPrice = 0;
+let taken = new Set(), mine = [], expiresAt = null, skew = 0, saving = 0, chain = Promise.resolve();
+const venues = new Map();
+
+let toastTimer;
+function toast(msg) { $('toast').textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 4500); }
+
+// ---------- Home ----------
+function showHome(kind = '') {
+  const [h] = store.events.filter(e => e.kind === 'concert');
+  $('hero').innerHTML = `<div><h1>See the view before you buy the seat</h1><p>Pick any seat for a concert or a game and look around from it.</p><a class="btn" href="#${esc(h.id)}">Try ${esc(h.title)}</a></div><img src="img/${esc(h.id)}.jpg" alt="The stage at ${esc(h.title)}, seen from a seat">`;
+  $('events').innerHTML = store.events.filter(e => !kind || e.kind === kind).sort((a, b) => a.date < b.date ? -1 : 1).map(e =>
+    `<a class="ev" href="#${esc(e.id)}"><img src="img/${esc(e.id)}.jpg" alt="" loading="lazy"><h3>${esc(e.title)}</h3><p><span>${esc(day(e.date))}, ${esc(VENUE_NAMES[e.venue])}</span><b>from ${money(e.lo)}</b></p></a>`).join('');
+  document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind));
+}
+
+// ---------- Event ----------
+async function showEvent(e) {
+  event = e; section = seen = null; mine = []; expiresAt = null; taken = new Set();
+  $('e-title').textContent = e.title; $('e-meta').textContent = `${e.sub}. ${when(e.date)}, ${VENUE_NAMES[e.venue]}`;
+  $('v-load').hidden = false; $('v-load').textContent = 'Building the venue…'; $('v-seat').textContent = $('v-facts').textContent = ''; $('map').innerHTML = ''; $('tray').hidden = true;
+  await new Promise(r => setTimeout(r, 30)); // let the page paint first
+  if (event !== e) return;
+  if (!venues.has(e.id)) venues.set(e.id, buildVenue(e));
+  venue = venues.get(e.id);
+  const prices = venue.open.map(s => s.price), lo = Math.min(...prices), hi = Math.max(...prices);
+  Object.assign($('f-max'), { min: lo, max: hi, value: hi }); maxPrice = hi; $('f-out').textContent = money(hi);
+  try { await refresh(); } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
+  if (event !== e) return;
+  try {
+    view ||= new SeatView($('view')); view.load(e, venue); view.resize(); $('v-load').hidden = true;
+  } catch (x) { console.error(x); view = null; $('v-load').textContent = 'This browser can’t show the 3D view. You can still choose seats.'; }
+  const first = mine.length ? venue.byId.get(mine[0]) : bestSeats(venue, taken, 2, hi)?.[0] || venue.seats[0];
+  look(first); drawMap(); drawTray();
+}
+async function refresh() {
+  const e = event, r = await store.seats(e.id, e, venue);
+  if (event !== e || saving) return;
+  skew = r.now - Date.now(); taken = new Set(r.taken); mine = r.held; expiresAt = r.expiresAt;
+}
+function look(s) {
+  seen = s; const d = describe(venue, s);
+  $('v-seat').textContent = seatText(s); $('v-facts').textContent = `${d.place}, ${d.dist} m from the ${venue.stageFront !== undefined ? 'performers' : 'centre'}, ${d.height} m up`;
+  view?.go(s);
+}
+
+/** Change the held seats: shown at once, saved in order, put back if someone else got there first. */
+function setSeats(next) {
+  if (next.length > MAX_SEATS) return toast(`You can hold up to ${MAX_SEATS} seats.`);
+  const e = event; mine = next; saving++; drawMap(); drawTray();
+  chain = chain.then(async () => {
+    let err;
+    try { const r = await store.hold(e.id, next); if (event === e) { skew = r.now - Date.now(); expiresAt = r.expiresAt; } } catch (x) { err = x; }
+    saving--;
+    if (event !== e) return;
+    if (err) { toast(err.message); if (!saving) { await refresh().catch(() => {}); drawMap(); } }
+    drawTray();
+  });
+}
+const toggle = s => {
+  if (mine.includes(s.id)) return setSeats(mine.filter(x => x !== s.id));
+  look(s); setSeats([...mine, s.id]);
+};
+
+// ---------- Map ----------
+const turn = p => venue.turned ? [-p[1], p[0]] : p;
+const band = s => `var(--b${s.band})`, onBand = s => s.band > 1 ? 'var(--on4)' : 'var(--on0)';
+function drawMap() {
+  const keep = document.activeElement?.closest?.('#map [data-key]')?.dataset.key, left = $('map').scrollLeft;
+  $('m-back').hidden = !section;
+  if (section) drawSection(section); else drawAll();
+  $('map').scrollLeft = left;
+  if (keep) $('map').querySelector(`[data-key="${CSS.escape(keep)}"]`)?.focus({ preventScroll: true });
+}
+function drawAll() {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, out = '';
+  const pt = p => { const [x, y] = turn(p); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); return x.toFixed(2) + ' ' + y.toFixed(2); };
+  const size = venue.key === 'arena' ? 3.4 : venue.key === 'stadium' ? 4.4 : 1.9;
+  for (const s of venue.sections) {
+    const { tier: t, chunk: c } = s, a = t.d0 + t.map - .5, b = a + t.rows * t.depth, n = c.curve ? 8 : 1, p = [];
+    for (let i = 0; i <= n; i++) p.push(pt(c.pos(i / n, a))); for (let i = n; i >= 0; i--) p.push(pt(c.pos(i / n, b)));
+    const d = `M${p.join('L')}Z`;
+    if (s.closed) { out += `<path class="shut" stroke-width=".2" d="${d}"/>`; continue; }
+    const free = s.seats.reduce((k, x) => k + !taken.has(x.i), 0), off = !free || s.price > maxPrice, [cx, cy] = turn(c.pos(.5, (a + b) / 2)), has = s.seats.some(x => mine.includes(x.id));
+    const label = `Section ${s.id}, ${t.name}, ${free ? `${money(s.price)}, ${free} seats left` : 'sold out'}`;
+    out += `<g class="sec${off ? ' off' : ''}" data-key="${s.id}" ${free ? 'role="button" tabindex="0"' : ''} aria-label="${label}"><title>${label}</title><path stroke-width=".45" d="${d}" fill="${free ? band(s) : 'var(--sold)'}"/><text x="${cx}" y="${cy}" style="font-size:${size}px" fill="${onBand(s)}">${s.id}</text>${has ? `<circle cx="${cx}" cy="${cy + size}" r="${size * .3}" fill="var(--hot)"/>` : ''}</g>`;
+  }
+  const lbl = (x, y, t, s) => { [x, y] = turn([x, y]); return `<text class="lbl" x="${x}" y="${y}" style="font-size:${s}px"${venue.turned || venue.stageFront === undefined ? '' : ` transform="rotate(-90 ${x} ${y})"`}>${t}</text>`; };
+  let play;
+  if (venue.turned) { pt([-9, -11]); pt([-9, 11]); play = `<rect class="play" x="-11" y="-9" width="22" height="9" stroke-width=".2"/>` + lbl(-4.5, 0, 'Stage', 2.6); }
+  else if (venue.stageFront !== undefined) { const w = venue.key === 'arena' ? 20 : 36, d = venue.key === 'arena' ? 11 : 17; play = `<rect class="play" x="${venue.stageFront - d}" y="${-w / 2}" width="${d}" height="${w}" stroke-width=".2"/>` + lbl(venue.stageFront - d / 2, 0, 'Stage', size); }
+  else { const [w, h, r] = { Ice: [60, 26, 8.5], Court: [28, 15, 0], Pitch: [105, 68, 0] }[venue.front]; play = `<rect class="play" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${r}" stroke-width=".2"/><path class="play" stroke-width=".2" d="M0 ${-h / 2}V${h / 2}"/>` + lbl(0, 0, venue.front, size); }
+  const [sx, sy] = turn(seen.sec.chunk.pos(.5, 0)), pin = turn(seen.m);
+  $('map').innerHTML = `<svg class="all" viewBox="${x0 - 1} ${y0 - 1} ${x1 - x0 + 2} ${y1 - y0 + 2}" role="group" aria-label="Section map">${play}${out}<circle cx="${pin[0]}" cy="${pin[1]}" r="${size * .28}" fill="var(--hot)" stroke="#fff" stroke-width="${size * .09}" pointer-events="none"/></svg>`;
+  $('m-title').textContent = 'Choose a section'; $('m-sub').textContent = '';
+  const bands = [0, 1, 2, 3, 4].map(b => { const p = venue.open.filter(s => s.band === b).map(s => s.price); return p.length && [b, Math.min(...p), Math.max(...p)]; }).filter(Boolean);
+  $('key').innerHTML = bands.map(([b, l, h]) => `<span><i style="background:var(--b${b})"></i>${money(l)}${h > l ? ' to ' + money(h) : ''}</span>`).join('') + '<span><i style="background:var(--hot);border-radius:50%"></i>Your view</span>';
+}
+function drawSection(s) {
+  const a = Math.PI / 2 - Math.atan2(Math.cos(s.mid.yaw), Math.sin(s.mid.yaw)), ca = Math.cos(a), sa = Math.sin(a);
+  const pts = new Map(s.seats.map(x => [x, [x.x * ca - x.z * sa, x.x * sa + x.z * ca]])), xs = [...pts.values()].map(p => p[0]), ys = [...pts.values()].map(p => p[1]);
+  const x0 = Math.min(...xs) - 1.5, y0 = Math.min(...ys) - 1.5, w = Math.max(...xs) + 1.5 - x0, h = Math.max(...ys) + .7 - y0;
+  const cols = w / venue.pitch, px = Math.max($('map').clientWidth, cols * 25), first = s.seats.find(x => x === seen) || s.seats.find(x => !taken.has(x.i)) || s.mid;
+  let out = `<text class="lbl" x="${x0 + w / 2}" y="${y0 + .6}" style="font-size:.75px">${venue.front} this way ↑</text>`;
+  for (const row of s.rows) {
+    for (const [e, k] of [[row[0], 1], [row.at(-1), -1]]) { const q = pts.get(e), n = pts.get(row[k > 0 ? 1 : row.length - 2]), f = 1.35; out += `<text class="lbl" x="${q[0] + (q[0] - n[0]) * f}" y="${q[1] + (q[1] - n[1]) * f}" style="font-size:.42px">${rowName(e.r)}</text>`; }
+    for (const x of row) {
+      const [cx, cy] = pts.get(x), on = mine.includes(x.id), no = !on && taken.has(x.i), t = `Row ${rowName(x.r)}, seat ${x.k + 1}, ${no ? 'taken' : on ? 'yours' : money(s.price)}`;
+      out += `<g class="seat${on ? ' on' : ''}${no ? ' no' : ''}${x === seen ? ' see' : ''}" data-key="${x.id}" role="checkbox" aria-checked="${on}" ${no ? 'aria-disabled="true"' : ''} tabindex="${x === first ? 0 : -1}" aria-label="${t}"><title>${t}</title><rect x="${cx - .29}" y="${cy - .42}" width=".58" height=".84" fill="transparent"/><circle cx="${cx}" cy="${cy}" r=".23" stroke-width=".07" fill="${no ? 'none' : band(s)}"/></g>`;
+    }
+  }
+  $('map').innerHTML = `<svg viewBox="${x0} ${y0} ${w} ${h}" width="${px}" height="${px * h / w}" role="group" aria-label="Seats in section ${s.id}">${out}</svg>`;
+  const free = s.seats.filter(x => !taken.has(x.i) && !mine.includes(x.id)).length;
+  $('m-title').textContent = `Section ${s.id}`; $('m-sub').textContent = `${s.tier.name}, ${money(s.price)} a seat, ${free} left`;
+  $('key').innerHTML = `<span><i style="background:${band(s)};border-radius:50%"></i>Free</span><span><i style="background:var(--hot);border-radius:50%"></i>Yours</span><span><i style="border:2px solid var(--line);border-radius:50%"></i>Taken</span>`;
+}
+function openSection(s, seat) {
+  section = s; if (seen?.sec !== s || seat) look(seat || s.seats.filter(x => !taken.has(x.i)).sort((a, b) => Math.hypot(a.x - s.mid.x, a.z - s.mid.z) - Math.hypot(b.x - s.mid.x, b.z - s.mid.z))[0] || s.mid);
+  drawMap(); const m = $('map'), p = m.querySelector('.see')?.getBoundingClientRect(), b = m.getBoundingClientRect(); if (p) m.scrollLeft += p.left - b.left - b.width / 2;
+  m.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
+}
+function hit(t) {
+  const k = t.closest?.('[data-key]')?.dataset.key; if (!k) return;
+  if (!section) { const s = venue.open.find(x => x.id === k); return s.seats.some(x => !taken.has(x.i) || mine.includes(x.id)) ? openSection(s) : toast(`Section ${s.id} is sold out.`); }
+  const s = venue.byId.get(k); if (!taken.has(s.i)) toggle(s);
+}
+
+// ---------- Tray, checkout, tickets ----------
+const total = () => mine.reduce((n, id) => n + venue.byId.get(id).sec.price, 0);
+function drawTray() {
+  $('tray').hidden = !mine.length; if (!mine.length) { if ($('checkout').open) $('checkout').close(); return; }
+  $('chips').innerHTML = mine.map(id => { const s = venue.byId.get(id); return `<div class="chip${s === seen ? ' see' : ''}"><button data-see="${id}" aria-label="See the view from ${seatText(s)}">${s.sec.id} ${rowName(s.r)}${s.k + 1}, ${money(s.sec.price)}</button><button data-drop="${id}" aria-label="Remove ${seatText(s)}">✕</button></div>`; }).join('');
+  $('t-buy').textContent = `Checkout ${money(total())}`; tick();
+}
+function tick() {
+  if (!expiresAt || !mine.length) { $('clock').textContent = ''; return; }
+  const s = Math.ceil((expiresAt - Date.now() - skew) / 1000);
+  if (s <= 0) { if (saving) return; expiresAt = null; mine = []; toast('Your hold ran out, so the seats were released.'); drawTray(); drawMap(); return; }
+  $('clock').textContent = `Held for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+async function showTickets() {
+  $('orders').textContent = 'Loading…'; let orders;
+  try { orders = await store.orders(); } catch (x) { $('orders').textContent = x.message; return; }
+  $('orders').innerHTML = orders.flatMap(o => {
+    const e = store.events.find(x => x.id === o.eventId); if (!e) return [];
+    return o.tickets.map(t => {
+      const [sec, row, n] = t.seat.split('-'), q = qrcode(0, 'M'); q.addData(t.code, 'Alphanumeric'); q.make();
+      return `<article class="tick"><div><div><h2>${esc(e.title)}</h2><p>${esc(when(e.date))}, ${esc(VENUE_NAMES[e.venue])}</p></div><dl><div><dt>Section</dt><dd>${esc(sec)}</dd></div><div><dt>Row</dt><dd>${esc(row)}</dd></div><div><dt>Seat</dt><dd>${esc(n)}</dd></div></dl><p>${esc(o.name)}, ${money(t.price)}</p></div><aside>${q.createSvgTag({ cellSize: 4, margin: 4, scalable: true })}<span>Order ${esc(o.id)}</span></aside></article>`;
+    });
+  }).join('') || '<p>No tickets yet. <a href="#home">Browse events</a></p>';
+}
+
+// ---------- Wiring ----------
+function route() {
+  const id = location.hash.slice(1), e = store.events.find(x => x.id === id), page = e ? 'event' : id === 'tickets' ? 'tickets' : 'home';
+  for (const p of ['home', 'event', 'tickets']) $(p).hidden = p !== page;
+  if ($('checkout').open) $('checkout').close();
+  if (page !== 'event') event = null;
+  scrollTo(0, 0); document.title = e ? `${e.title}, Seatview tickets` : 'Seatview tickets';
+  if (e) showEvent(e); else if (page === 'tickets') showTickets(); else showHome();
+}
+$('f-n').innerHTML = Array.from({ length: MAX_SEATS }, (_, i) => `<option${i === 1 ? ' selected' : ''}>${i + 1}</option>`).join('');
+$('f-max').oninput = e => { maxPrice = +e.target.value; $('f-out').textContent = money(maxPrice); if (venue && seen && !section) drawMap(); };
+$('f-go').onclick = () => {
+  if (!event || !seen) return;
+  const n = +$('f-n').value, g = bestSeats(venue, taken, n, maxPrice);
+  if (!g) return toast(`No ${n} seats together at ${money(maxPrice)} or less.`);
+  openSection(g[0].sec, g[n >> 1]); setSeats(g.map(s => s.id));
+};
+$('m-back').onclick = () => { section = null; drawMap(); $('map').querySelector(`[data-key="${seen.sec.id}"]`)?.focus({ preventScroll: true }); };
+$('map').onclick = e => hit(e.target);
+$('map').onkeydown = e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); return hit(e.target); }
+  if (e.key === 'Escape' && section) return $('m-back').click();
+  const s = section && venue.byId.get(e.target.dataset?.key), d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
+  if (!s || !d) return; e.preventDefault();
+  const row = section.rows[s.r + d[0]]; if (!row) return;
+  const k = d[0] ? Math.round(s.k + (row.length - section.rows[s.r].length) / 2) : s.k + d[1], x = row[Math.max(0, Math.min(row.length - 1, k))];
+  e.target.setAttribute('tabindex', -1); const n = $('map').querySelector(`[data-key="${x.id}"]`); n.setAttribute('tabindex', 0); n.focus();
+};
+$('chips').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.drop) return setSeats(mine.filter(x => x !== b.dataset.drop));
+  const s = venue.byId.get(b.dataset.see); look(s); if (section) section = s.sec; drawMap(); drawTray();
+};
+$('z-in').onclick = () => view?.zoom(.75); $('z-out').onclick = () => view?.zoom(1.33); $('z-reset').onclick = () => view?.reset();
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-crowd]'), k = e.target.closest('[data-kind]');
+  if (c) { view?.setCrowd(c.dataset.crowd); document.querySelectorAll('[data-crowd]').forEach(b => b.setAttribute('aria-pressed', b === c)); }
+  if (k) showHome(k.dataset.kind);
+});
+$('t-buy').onclick = () => {
+  $('c-seats').innerHTML = mine.map(id => { const s = venue.byId.get(id); return `<li><span>${seatText(s)}</span><b>${money(s.sec.price)}</b></li>`; }).join('');
+  $('c-err').textContent = ''; $('c-ok').textContent = `Get tickets, ${money(total())}`; $('checkout').showModal();
+};
+$('c-cancel').onclick = () => $('checkout').close();
+$('c-form').oninput = () => { $('c-err').textContent = ''; };
+$('c-form').onsubmit = async ev => {
+  ev.preventDefault(); const name = $('c-name').value.trim(), email = $('c-email').value.trim(), err = $('c-err');
+  if (!name) { err.textContent = 'Enter the name for the tickets.'; return $('c-name').focus(); }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Enter a valid email address.'; return $('c-email').focus(); }
+  $('c-ok').disabled = true; err.textContent = '';
+  try { await chain; await store.buy(event.id, { name, email }, event, venue); mine = []; expiresAt = null; $('checkout').close(); location.hash = 'tickets'; toast('You’re going! Your tickets are below.'); }
+  catch (x) { err.textContent = x.message; } finally { $('c-ok').disabled = false; }
+};
+setInterval(tick, 1000);
+setInterval(async () => { // pick up other people's purchases
+  if (!event || !seen || document.hidden || saving || store.demo) return;
+  const before = [...taken].join() + mine; await refresh().catch(() => {}); if (event && [...taken].join() + mine !== before) { drawMap(); drawTray(); }
+}, 8000);
+let wide = innerWidth; addEventListener('resize', () => { if (event && section && innerWidth !== wide) drawMap(); wide = innerWidth; });
+addEventListener('hashchange', route);
+
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ name: $('c-name').value, email: $('c-email').value }));
+const boot = async d => {
+  $('c-name').value = d?.name || ''; $('c-email').value = d?.email || '';
+  store = await openStore();
+  if (store.demo) $('demo-note').textContent = 'Sample events, teams and artists. In this preview your holds and tickets are saved only in this browser.';
+  route();
+};
+if (hot?.ready) hot.ready(boot); else boot(hot?.data);
