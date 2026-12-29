@@ -347,7 +347,8 @@ export class SeatView {
     this.mode = this.look_ = 'model'; this.roof = false; this.info = null; this.aim = { x: 0, y: 0 }; this.lean = { x: 0, y: 0 }; this.tilted = { yaw: 0, pitch: 0 }; this.intro = 0; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.ray = new T.Raycaster(); this.home();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(canvas.parentElement);
-    this.controls(); canvas.addEventListener('pointerdown', () => { if (this.opening && this.roof) { this.setRoof(false); this.onRoof?.(); } }); // a press skips the opening
+    canvas.addEventListener('pointerdown', e => { if (this.opening && this.roof) { e.stopImmediatePropagation(); this.setRoof(false); this.onRoof?.(); } }); // a press skips the opening, and does nothing else
+    this.controls();
   }
   /** Put both cameras back to where they start. */
   home() { this.panX = this.panY = 0; this.yaw = this.pitch = 0; this.fov = 62; const hall = this.v?.key === 'theatre'; this.turn = hall ? 1.15 : .62; this.tilt = hall ? .85 : .66; this.reach = 1; }
