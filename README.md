@@ -1,6 +1,6 @@
 # Seatview
 
-Ticketing for concerts and games. Turn a 3D model of the venue, click any seat on it, and you are taken to sit in it: look around with the mouse, by dragging, or by moving your phone.
+Every NBA arena on a map, with the real 2026-27 regular-season schedule. Pick an arena and a game, turn a 3D model of the arena, click any seat on it, and you are taken to sit in it: look around with the mouse, by dragging, or by moving your phone.
 
 **Demo:** https://sylvia-w-ang.github.io/seatview/ (GitHub Pages has no server, so there each visitor's bookings stay in their own browser)
 
@@ -12,6 +12,14 @@ Needs Node 22.13 or newer. There is nothing to install.
     npm test
 
 Settings: `PORT`, `DB_PATH` (default `seatview.db`), `SECURE_COOKIES=1` when served over HTTPS.
+
+## Keep the schedule current
+
+    npm run schedule
+
+This downloads the season from ESPN's public schedule into `public/games.js`, checks each game against both teams' lists, and reports games
+played somewhere other than the home team's arena, which are left out. Commit the result. Behind a proxy, set `NODE_USE_ENV_PROXY=1`.
+Games disappear from the site at tip-off by themselves.
 
 ## Put the full version online
 
@@ -30,7 +38,10 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | `server.js` | API and SQLite database: holds, orders, tickets |
 | `stamp.js` | Run `npm run stamp` after changing anything in `public/`, so browsers never mix old and new files |
 | `index.html` | The page. It is at the top level so GitHub Pages serves it |
-| `public/catalog.js` | Sample events, hold length, seats per order |
+| `public/arenas.js` | The 30 arenas: place, time zone, capacity, team colours |
+| `public/games.js` | The schedule, written by `tools/schedule.mjs` |
+| `public/usmap.js` | The map, already projected (US Census Bureau and Natural Earth outlines, via us-atlas and world-atlas) |
+| `public/catalog.js` | Turns the schedule into events; sample prices, hold length, seats per order |
 | `public/venues.js` | Geometry of every venue. The 3D model, prices and server all use it |
 | `public/scene.js` | The 3D view (three.js) |
 | `public/app.js`, `store.js` | The interface, and its link to the API |
@@ -38,13 +49,14 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 **No double selling.** Each held or sold seat is a row keyed on (event, seat), so the database refuses a second one.
 Holds last 8 minutes from the first seat. Prices are always worked out on the server.
 
-**Adding an event.** Add it to `EVENTS` in `catalog.js` using an existing `stage`; the server picks it up at the next start.
-Events already in the database are not updated from that file. A new kind of room needs a layout in `venues.js` and a `BUILD` entry in `scene.js`.
-Changing a venue's rows or sections changes its seat ids, so don't do that once real tickets are sold.
+**Arenas.** All 30 share one bowl design, with rows added or removed to match each arena's real capacity (within 300 seats) and the team's colours.
+Section numbers and prices are not the real ones. Changing an arena's rows changes its seat ids, so don't do that once real tickets are sold.
+The layouts for concerts, soccer, hockey and a theatre are still in `venues.js` and `scene.js`, unused for now.
 
 ## Before selling real tickets
 
 - **Payment.** `buy()` in `server.js` marks where to charge. No payment is taken today.
 - **Accounts and email.** Orders belong to the browser that bought them (a cookie), and nothing is emailed.
 - **Admin and door scanning.** There are no screens for adding events, refunds, or checking the QR codes at the gate.
-- **Real venues.** The rooms are plausible inventions. A real one needs its measured seating plan.
+- **Real seating plans.** Each arena needs its measured plan and section numbers.
+- **Rights.** This demo has no connection to the NBA, its teams or its arenas. Selling tickets to their games needs their agreement.

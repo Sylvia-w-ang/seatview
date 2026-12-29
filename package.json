@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node server.js",
     "stamp": "node stamp.js",
+    "schedule": "node tools/schedule.mjs && node stamp.js",
     "test": "node --test"
   }
 }

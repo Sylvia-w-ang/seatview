@@ -41,6 +41,8 @@ const LOOK = {
   theatre: { sky: '#160b08', hemi: 2, sun: 1.5, stand: '#5a3528', seat: '#9c1f28', wall: '#6b4430', tint: 1 },
 };
 
+/** Seats in the team's main colour, kept dark enough for a lit arena and never pure black. */
+const seatColor = e => { const c = C(e.home), h = c.getHSL({}); return c.setHSL(h.h, Math.min(h.s, .75), Math.max(.13, Math.min(.27, h.l))); };
 /** Concrete steps, front walls and an outer wall, following every section's real curve. */
 function stands(v, L, accent, shell) {
   const g = new T.Group(), pos = [], wall = [], upper = [], glass = [], fronts = new Map(v.tiers.map(t => [t, [[], []]]));
@@ -100,8 +102,9 @@ const stroke = (x, color, w) => { x.strokeStyle = color; x.lineWidth = w; };
 const L_ = (x, a, b, c, d) => { x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); };
 const O_ = (x, a, b, r, s = 0, e = 7) => { x.beginPath(); x.arc(a, b, r, s, Math.min(e, s + Math.PI * 2)); x.stroke(); };
 
-function scoreboard(g, e) {
-  const [h, a] = e.title.split(' vs ');
+const roofY = v => outer(v).top + 8.1;
+function scoreboard(g, e, y = 27) {
+  const [h, a] = e.names || e.title.split(' vs ');
   const face = canvasTex(640, 400, (x, w, H) => {
     x.fillStyle = '#0c0c12'; x.fillRect(0, 0, w, H);
     x.fillStyle = e.home; x.fillRect(0, 0, w / 2, 250); x.fillStyle = e.away; x.fillRect(w / 2, 0, w / 2, 250);
@@ -110,11 +113,11 @@ function scoreboard(g, e) {
       x.fillStyle = C(bg).getHSL({}).l > .5 ? '#111' : '#fff';
       fit(x, n, w / 2 - 30, 80); x.fillText(n, cx, 100); fit(x, '0', 200, 130); x.fillText('0', cx, 225);
     }
-    x.fillStyle = '#fff'; fit(x, '1st  20:00', w - 40, 110); x.fillText('1st  20:00', w / 2, 360);
+    x.fillStyle = '#fff'; fit(x, '1st  12:00', w - 40, 110); x.fillText('1st  12:00', w / 2, 360);
   });
   const m = glow('#fff', { map: face }), dark = lam('#15151b');
   box(g, 7, 4.4, 7, [m, m, dark, dark, m, m], 0, 15.5, 0);
-  for (const [x, z] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) box(g, .08, 9, .08, dark, x, 22, z);
+  for (const [x, z] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) box(g, .08, y - 18.5, .08, dark, x, 17.7 + (y - 18.5) / 2, z);
 }
 const outer = v => { const t = v.tiers.at(-1); return { back: t.d0 + (t.rows - .5) * t.depth, top: t.y0 + t.rows * t.rise + 1.2 }; };
 /** The outline of the building, `off` metres outside its back wall, as [x, z] points in order. */
@@ -159,7 +162,7 @@ function outside(g, v, name, accent) {
   const fins = new T.InstancedMesh(new T.BoxGeometry(.45, top, 1.5), lam('#f3f1f5'), at_.length), one = new T.Vector3(1, 1, 1);
   at_.forEach(([[x, z], yaw], i) => { q.setFromAxisAngle(UP, yaw); fins.setMatrixAt(i, M4.compose(new T.Vector3(x + Math.sin(yaw) * .95, top / 2, z + Math.cos(yaw) * .95), q, one)); }); g.add(fins);
   const sign = canvasTex(1024, 160, (x, w, h) => { x.fillStyle = accent; x.fillRect(0, 0, w, h); x.fillStyle = C(accent).getHSL({}).l > .55 ? '#17111a' : '#fff'; x.textAlign = 'center'; fit(x, name, w - 80, 130); x.fillText(name, w / 2, h * .8); });
-  if (v.key === 'arena') add(g.roofSign = new T.Group(), new T.PlaneGeometry(46, 46 * 160 / 1024), glow('#fff', { map: sign }), 0, 35.2, 0, m => { m.rotation.x = -Math.PI / 2; });
+  if (v.key === 'arena') add(g.roofSign = new T.Group(), new T.PlaneGeometry(46, 46 * 160 / 1024), glow('#fff', { map: sign }), 0, roofY(v) + 8.2, 0, m => { m.rotation.x = -Math.PI / 2; });
   const sw = v.key === 'stadium' ? 34 : 22;
   for (const s of [-1, 1]) {
     add(g, new T.PlaneGeometry(sw, sw * 160 / 1024), glow('#fff', { map: sign }), 0, top * .56, s * (D + 1.75), m => { if (s < 0) m.rotation.y = Math.PI; });
@@ -199,18 +202,18 @@ const BUILD = {
       box(g, .07, .07, 1.9, red, 26 * s, 1.22, 0); box(g, .9, 1.1, 1.7, lam('#fff', { transparent: true, opacity: .35 }), 26.5 * s, .55, 0);
     }
     add(g, new T.CylinderGeometry(.09, .09, .05, 12), lam('#111'), 0, .06, 0);
-    roof(g.shell, v, L, 27); scoreboard(g.shell, e);
+    roof(g.shell, v, L, roofY(v)); scoreboard(g.shell, e, roofY(v));
   },
   basketball(g, v, e, L) {
     box(g, 60, .02, 26, lam('#3a342e'), 0, 0, 0);
     surface(g, 28, 15, 1.4, 40, (x, W, D) => {
       x.fillStyle = '#d29a5b'; x.fillRect(-W / 2, -D / 2, W, D);
       for (let i = -D / 2, k = 0; i < D / 2; i += .25, k++) { x.fillStyle = `rgba(90,45,10,${.05 + (k * 7 % 5) * .025})`; x.fillRect(-W / 2, i, W, .22); }
-      stroke(x, e.away, 1.4); x.strokeRect(-W / 2 + .7, -D / 2 + .7, W - 1.4, D - 1.4);
+      stroke(x, e.trim ? e.home : e.away, 1.4); x.strokeRect(-W / 2 + .7, -D / 2 + .7, W - 1.4, D - 1.4);
       x.fillStyle = e.home; x.beginPath(); x.arc(0, 0, 1.8, 0, 7); x.fill();
       stroke(x, '#fff', .06); x.strokeRect(-14, -7.5, 28, 15); L_(x, 0, -7.5, 0, 7.5); O_(x, 0, 0, 1.8);
       for (const s of [-1, 1]) {
-        x.fillStyle = e.away; x.fillRect(s > 0 ? 8.2 : -14, -2.45, 5.8, 4.9); x.strokeRect(s > 0 ? 8.2 : -14, -2.45, 5.8, 4.9); O_(x, 8.2 * s, 0, 1.8);
+        x.fillStyle = e.trim ? e.home : e.away; x.fillRect(s > 0 ? 8.2 : -14, -2.45, 5.8, 4.9); x.strokeRect(s > 0 ? 8.2 : -14, -2.45, 5.8, 4.9); O_(x, 8.2 * s, 0, 1.8);
         const a = Math.acos(2.99 / 6.75) , cx = 12.42 * s, m = s > 0 ? Math.PI : 0, h = Math.asin(6.6 / 6.75);
         O_(x, cx, 0, 6.75, m - h, m + h); for (const z of [-6.6, 6.6]) L_(x, 14 * s, z, cx - s * 1.41, z);
       }
@@ -222,7 +225,7 @@ const BUILD = {
       add(g, new T.CylinderGeometry(.23, .15, .42, 10, 3, true), glow('#fff', { wireframe: true, transparent: true, opacity: .6 }), 12.42 * s, 2.83, 0);
     }
     add(g, new T.IcosahedronGeometry(.13, 2), lam('#d9642a'), 0, .15, 0);
-    roof(g.shell, v, L, 27); scoreboard(g.shell, e);
+    roof(g.shell, v, L, roofY(v)); scoreboard(g.shell, e, roofY(v));
   },
   soccer(g, v, e) {
     canopy(g.shell, v);
@@ -248,7 +251,7 @@ const BUILD = {
     } });
     for (const x of [-1, 1]) for (const z of [-1, 1]) { box(g, 1, 46, 1, lam('#9aa0a8'), 88 * x, 23, 66 * z); box(g, 9, 5, .6, glow('#fffbe8'), 88 * x, 46, 65 * z, m => { m.rotation.y = x * z * .9; }); }
   },
-  'arena-concert'(g, v, e, L) { deck(g, 60, 26, '#241c30'); roof(g.shell, v, L, 27); concert(g, v, e, { x: v.stageFront, w: 20, depth: 11, h: 1.8, screen: [15, 8], side: [5, 7], rig: 14 }); },
+  'arena-concert'(g, v, e, L) { deck(g, 60, 26, '#241c30'); roof(g.shell, v, L, roofY(v)); concert(g, v, e, { x: v.stageFront, w: 20, depth: 11, h: 1.8, screen: [15, 8], side: [5, 7], rig: 14 }); },
   'stadium-concert'(g, v, e) { deck(g, 116, 78, '#5b5148'); canopy(g.shell, v); concert(g, v, e, { x: v.stageFront, w: 36, depth: 17, h: 2.4, screen: [24, 12], side: [11, 14], rig: 21 }); },
   theatre(g, v, e) {
     const wall = lam('#7a4a34', { side: T.DoubleSide }), red = lam('#8e1822', { side: T.DoubleSide }), gold = lam('#c79a4b');
@@ -339,7 +342,7 @@ export class SeatView {
   load(event, v, venueName) {
     if (this.event === event) return;
     this.dispose(); this.event = event; this.v = v; this.seat = null; this.hoverSeat = this.focus = null; this.mode = this.look_ = 'model'; this.roof = false; this.home();
-    const L = this.L = LOOK[event.stage], sc = this.scene = new T.Scene(), shell = this.shell = sc.shell = new T.Group(); sc.add(shell);
+    const L = this.L = { ...LOOK[event.stage], ...(event.trim && { seat: seatColor(event) }) }, sc = this.scene = new T.Scene(), shell = this.shell = sc.shell = new T.Group(); sc.add(shell);
     // Light for the event, and plain daylight for the model
     const own = this.own = new T.Group(), day = this.day = new T.Group(); sc.add(own, day);
     own.add(new T.HemisphereLight('#ffffff', C(L.stand), L.hemi));

@@ -1,4 +1,7 @@
-import { VENUE_NAMES, MAX_SEATS } from './catalog.js';
+import { MAX_SEATS, tip, onSale } from './catalog.js';
+import { ARENAS } from './arenas.js';
+import { UPDATED } from './games.js';
+import { SIZE, LAND, BORDERS, NEIGHBOURS, SPOTS } from './usmap.js';
 import { buildVenue, bestSeats, describe, rowName } from './venues.js';
 import { SeatView } from './scene.js';
 import { openStore } from './store.js';
@@ -6,7 +9,9 @@ import { openStore } from './store.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const money = n => '$' + n.toLocaleString('en');
-const when = d => new Date(d).toLocaleString('en', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const zone = e => new Intl.DateTimeFormat('en-US', { timeZone: e.tz, timeZoneName: 'short' }).formatToParts(tip(e)).find(p => p.type === 'timeZoneName').value;
+const clock = e => `${new Date(e.date).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })} ${zone(e)}`;
+const when = e => `${new Date(e.date).toLocaleDateString('en', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}, ${clock(e)}`;
 const day = d => new Date(d).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
 const seatText = s => `Section ${s.sec.id}, row ${rowName(s.r)}, seat ${s.k + 1}`;
 
@@ -17,30 +22,51 @@ const venues = new Map();
 let toastTimer;
 function toast(msg) { $('toast').textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 4500); }
 
-// ---------- Home ----------
-function showHome(kind = '') {
-  const [h] = store.events.filter(e => e.kind === 'concert');
-  $('hero').innerHTML = `<div><h1>See the view before you buy the seat</h1><p>Pick any seat for a concert or a game and look around from it.</p><a class="btn" href="#${esc(h.id)}">Try ${esc(h.title)}</a></div><img src="public/img/${esc(h.id)}.jpg" alt="The stage at ${esc(h.title)}, seen from a seat">`;
-  $('events').innerHTML = store.events.filter(e => !kind || e.kind === kind).sort((a, b) => a.date < b.date ? -1 : 1).map(e =>
-    `<a class="ev" href="#${esc(e.id)}"><img src="public/img/${esc(e.id)}.jpg" alt="" loading="lazy"><h3>${esc(e.title)}</h3><p><span>${esc(day(e.date))}, ${esc(VENUE_NAMES[e.venue])}</span><b>from ${money(e.lo)}</b></p></a>`).join('');
-  document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind));
+// ---------- Home: the map and the games ----------
+const upcoming = () => store.events.filter(e => onSale(e)).sort((a, b) => a.date.slice(0, 10) < b.date.slice(0, 10) ? -1 : a.date.slice(0, 10) > b.date.slice(0, 10) ? 1 : tip(a) - tip(b));
+const SHIFT = { NYK: [-8, -5], BKN: [8, 5], LAL: [4, -7], LAC: [-5, 6] }; // two arenas in one city, pulled apart
+const spot = k => SPOTS[k].map((n, i) => n + (SHIFT[k]?.[i] || 0));
+// Where each label sits: [dx, dy, anchor]. Those not named go to the right of their dot.
+const LABEL = { NYK: [-10, -7, 'end'], BKN: [12, 9], PHI: [11, 13], WAS: [11, 13], BOS: [-2, -13, 'middle'], TOR: [0, -13, 'middle'], DET: [-11, 1, 'end'], CLE: [6, 19, 'middle'], MIL: [-11, 0, 'end'], CHI: [-11, 11, 'end'], IND: [0, 21, 'middle'],
+  LAL: [11, 0], LAC: [-4, 21, 'middle'], GSW: [2, 21, 'middle'], SAC: [11, -2], SAS: [-11, 5, 'end'], HOU: [11, 9], MIA: [-11, 5, 'end'], ORL: [-11, 5, 'end'], CHA: [11, 5], DAL: [-11, 5, 'end'] };
+let at = '', on = '', shown = 0;
+function drawUSA() {
+  const has = new Set(upcoming().filter(e => !on || e.date.startsWith(on)).map(e => e.at));
+  $('usa').innerHTML = `<svg viewBox="0 0 ${SIZE[0]} ${SIZE[1]}" role="group" aria-label="Map of NBA arenas"><path class="near" d="${NEIGHBOURS}"/><path class="land" d="${LAND}"/><path class="lines" d="${BORDERS}"/>` +
+    Object.entries(ARENAS).map(([k, a]) => { const [x, y] = spot(k), [dx, dy, anchor = 'start'] = LABEL[k] || [11, 5];
+      return `<a href="#${k}" class="pin${k === at ? ' at' : ''}${has.has(k) ? '' : ' none'}" aria-label="${esc(a.arena)}, ${esc(a.team)}, ${esc(a.city)}"${k === at ? ' aria-current="true"' : ''}><title>${esc(a.arena)}, ${esc(a.team)}</title><circle class="tap" cx="${x}" cy="${y}" r="15"/><circle class="dot" cx="${x}" cy="${y}" r="${k === at ? 9 : 6.5}"/><text x="${x + dx}" y="${y + dy}" text-anchor="${anchor}">${esc(a.nick)}</text></a>`; }).join('') + '</svg>';
 }
+function drawGames(more = 0) {
+  const a = ARENAS[at], list = upcoming().filter(e => (!at || e.at === at) && (!on || e.date.startsWith(on))); shown = more ? shown + more : at ? 45 : 30;
+  $('g-title').textContent = a ? a.arena : on ? 'Games that day' : 'Next games';
+  $('g-sub').textContent = a ? `${a.team}, ${a.city}. About ${a.seats.toLocaleString('en')} seats.` : 'Every arena, soonest first.';
+  $('g-team').value = at; $('g-date').value = on; $('g-clear').hidden = !at && !on;
+  let last = '', out = '';
+  for (const e of list.slice(0, shown)) {
+    const d = e.date.slice(0, 10); if (d !== last && !a) out += `${last ? '</ul>' : ''}<h3>${esc(new Date(d + 'T12:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' }))}</h3><ul>`; else if (!last) out += '<ul>'; last = d;
+    const v = ARENAS[e.visitor], h = ARENAS[e.at];
+    out += `<li><a href="#${esc(e.id)}"><i style="background:linear-gradient(120deg,${v.colors[0]} 50%,${h.colors[0]} 50%)"></i><b>${esc(a ? v.team : e.title)}</b><span>${esc(a ? day(e.date) + ', ' + clock(e) : clock(e) + ', ' + e.place)}</span><em>from ${money(e.lo)}</em></a></li>`;
+  }
+  $('games').innerHTML = out ? out + '</ul>' : `<p>${a ? 'No home games' : 'No games'} ${on ? 'on this date' : 'left this season'}.</p>`;
+  $('g-more').hidden = list.length <= shown; $('g-count').textContent = `${list.length.toLocaleString('en')} ${list.length === 1 ? 'game' : 'games'}`;
+}
+function showHome(k = '') { at = k; drawUSA(); drawGames(); $('games').scrollTop = 0; }
 
 // ---------- Event ----------
 async function showEvent(e) {
   event = e; section = seen = null; mine = []; expiresAt = null; taken = new Set();
-  $('e-title').textContent = e.title; $('e-meta').textContent = `${e.sub}. ${when(e.date)}, ${VENUE_NAMES[e.venue]}`;
+  $('e-title').textContent = e.title; $('e-meta').textContent = `${when(e)}. ${e.place}, ${ARENAS[e.at].city}`; $('e-back').href = '#' + e.at; $('e-back').textContent = `All games at ${e.place}`;
   $('v-load').hidden = false; $('v-load').textContent = 'Building the venue…'; $('v-seat').textContent = $('v-facts').textContent = ''; $('map').innerHTML = ''; $('tray').hidden = true;
   await new Promise(r => setTimeout(r, 30)); // let the page paint first
   if (event !== e) return;
-  if (!venues.has(e.id)) venues.set(e.id, buildVenue(e));
-  venue = venues.get(e.id);
+  if (!venues.has(e.at)) { if (venues.size > 5) venues.clear(); venues.set(e.at, buildVenue(e)); } // same arena, same seats and prices
+  venue = venues.get(e.at);
   const prices = venue.open.map(s => s.price), lo = Math.min(...prices), hi = Math.max(...prices);
   Object.assign($('f-max'), { min: lo, max: hi, value: hi }); maxPrice = hi; $('f-out').textContent = money(hi);
   try { await refresh(); } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
   if (event !== e) return;
   try {
-    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.onFocus = moveTo; view.onVeil = o => { $('veil').style.opacity = o; }; view.load(e, venue, VENUE_NAMES[e.venue]); view.resize(); $('v-load').hidden = true;
+    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.onFocus = moveTo; view.onVeil = o => { $('veil').style.opacity = o; }; view.load(e, venue, e.place); view.resize(); $('v-load').hidden = true;
   } catch (x) { console.error(x); view = null; $('v-load').textContent = 'This browser can’t show the 3D view. You can still choose seats.'; }
   const first = mine.length ? venue.byId.get(mine[0]) : bestSeats(venue, taken, 2, hi)?.[0] || venue.seats[0];
   seen = first; view?.mark(first); caption(); drawMap(); drawTray();
@@ -65,7 +91,7 @@ function caption(seat) {
   if (model) {
     if (view?.focus) $('v-tip').textContent = 'Drag to move, scroll or pinch to zoom';
     const s = seat || (view?.focus && picked ? seen : null), state = s && (mine.includes(s.id) ? 'yours' : taken.has(s.i) ? 'taken' : money(s.sec.price));
-    $('v-seat').textContent = s ? `Row ${rowName(s.r)}, seat ${s.k + 1}` : VENUE_NAMES[event.venue];
+    $('v-seat').textContent = s ? `Row ${rowName(s.r)}, seat ${s.k + 1}` : event.place;
     $('v-facts').textContent = s ? `Section ${s.sec.id}, ${state}` : view?.roof ? 'Hide the roof to pick seats' : 'Click any seat to pick it';
     return;
   }
@@ -217,20 +243,22 @@ async function showTickets() {
     const e = store.events.find(x => x.id === o.eventId); if (!e) return [];
     return o.tickets.map(t => {
       const [sec, row, n] = t.seat.split('-'), q = qrcode(0, 'M'); q.addData(t.code, 'Alphanumeric'); q.make();
-      return `<article class="tick"><div><div><h2>${esc(e.title)}</h2><p>${esc(when(e.date))}, ${esc(VENUE_NAMES[e.venue])}</p></div><dl><div><dt>Section</dt><dd>${esc(sec)}</dd></div><div><dt>Row</dt><dd>${esc(row)}</dd></div><div><dt>Seat</dt><dd>${esc(n)}</dd></div></dl><p>${esc(o.name)}, ${money(t.price)}</p></div><aside>${q.createSvgTag({ cellSize: 4, margin: 4, scalable: true })}<span>Order ${esc(o.id)}</span></aside></article>`;
+      return `<article class="tick"><div><div><h2>${esc(e.title)}</h2><p>${esc(when(e))}. ${esc(e.place)}</p></div><dl><div><dt>Section</dt><dd>${esc(sec)}</dd></div><div><dt>Row</dt><dd>${esc(row)}</dd></div><div><dt>Seat</dt><dd>${esc(n)}</dd></div></dl><p>${esc(o.name)}, ${money(t.price)}</p></div><aside>${q.createSvgTag({ cellSize: 4, margin: 4, scalable: true })}<span>Order ${esc(o.id)}</span></aside></article>`;
     });
-  }).join('') || '<p>No tickets yet. <a href="#home">Browse events</a></p>';
+  }).join('') || '<p>No tickets yet. <a href="#home">Find a game</a></p>';
 }
 
 // ---------- Wiring ----------
 function route() {
-  const id = location.hash.slice(1), e = store.events.find(x => x.id === id), page = e ? 'event' : id === 'tickets' ? 'tickets' : 'home';
+  let id = location.hash.slice(1), e = store.events.find(x => x.id === id);
+  if (e && !onSale(e)) { toast('That game has already been played.'); id = e.at; e = null; }
+  const page = e ? 'event' : id === 'tickets' ? 'tickets' : 'home', was = !$('home').hidden;
   for (const p of ['home', 'event', 'tickets']) $(p).hidden = p !== page;
   if ($('checkout').open) $('checkout').close();
   if (sitting) { view.mode = 'model'; seated(false); }
   if (page !== 'event') event = null;
-  scrollTo(0, 0); document.title = e ? `${e.title}, Seatview tickets` : 'Seatview tickets';
-  if (e) showEvent(e); else if (page === 'tickets') showTickets(); else showHome();
+  if (page !== 'home' || !was) scrollTo(0, 0); document.title = e ? `${e.title}, Seatview` : 'Seatview: NBA games from every seat';
+  if (e) showEvent(e); else if (page === 'tickets') showTickets(); else { const k = ARENAS[id] ? id : ''; showHome(k); if (k && was && innerWidth < 900) $('g-title').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
 }
 $('f-n').innerHTML = Array.from({ length: MAX_SEATS }, (_, i) => `<option${i === 1 ? ' selected' : ''}>${i + 1}</option>`).join('');
 $('f-max').oninput = e => { maxPrice = +e.target.value; $('f-out').textContent = money(maxPrice); if (venue && seen && !section) drawMap(); };
@@ -266,10 +294,11 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && sitting && !$('chec
 $('v-model').onclick = toModel; $('v-seatview').onclick = () => { if (seen) look(seen); };
 $('v-roof').onclick = () => { view?.setRoof(!view.roof); caption(); };
 $('z-in').onclick = () => view?.zoom(.75); $('z-out').onclick = () => view?.zoom(1.33); $('z-reset').onclick = () => view?.reset();
-document.addEventListener('click', e => {
-  const k = e.target.closest('[data-kind]');
-  if (k) showHome(k.dataset.kind);
-});
+$('g-team').innerHTML = '<option value="">All arenas</option>' + Object.entries(ARENAS).sort((a, b) => a[1].team < b[1].team ? -1 : 1).map(([k, a]) => `<option value="${k}">${esc(a.team)}, ${esc(a.arena)}</option>`).join('');
+$('g-team').onchange = e => { location.hash = e.target.value || 'home'; };
+$('g-date').onchange = e => { on = e.target.value; drawUSA(); drawGames(); };
+$('g-clear').onclick = () => { on = ''; if (at) location.hash = 'home'; else showHome(); };
+$('g-more').onclick = () => drawGames(30);
 $('t-buy').onclick = () => {
   $('c-seats').innerHTML = mine.map(id => { const s = venue.byId.get(id); return `<li><span>${seatText(s)}</span><b>${money(s.sec.price)}</b></li>`; }).join('');
   $('c-err').textContent = ''; $('c-ok').textContent = `Get tickets, ${money(total())}`; $('checkout').showModal();
@@ -297,7 +326,8 @@ hot?.snapshot?.(() => ({ name: $('c-name').value, email: $('c-email').value }));
 const boot = async d => {
   $('c-name').value = d?.name || ''; $('c-email').value = d?.email || '';
   store = await openStore();
-  if (store.demo) $('demo-note').textContent = 'Sample events, teams and artists. In this preview your holds and tickets are saved only in this browser.';
+  if (store.demo) $('demo-note').textContent += ' Your holds and tickets are saved only in this browser.';
+  const last = store.events.reduce((d, e) => e.date > d ? e.date : d, ''); $('g-date').min = new Date().toLocaleDateString('en-CA'); $('g-date').max = last.slice(0, 10); $('g-updated').textContent = `Schedule from ESPN, checked ${new Date(UPDATED + 'T12:00').toLocaleDateString('en', { month: 'long', day: 'numeric', year: 'numeric' })}.`;
   route(); window.started = true; sessionStorage.removeItem('retried');
 };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);

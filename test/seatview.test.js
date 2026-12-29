@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server.js';
-import { EVENTS, HOLD_MS } from '../public/catalog.js';
+import { EVENTS, HOLD_MS, tip } from '../public/catalog.js';
+import { ARENAS } from '../public/arenas.js';
+import { SPOTS } from '../public/usmap.js';
 import { buildVenue, bestSeats } from '../public/venues.js';
 import { readFileSync } from 'node:fs';
 import { stamped } from '../stamp.js';
@@ -30,10 +32,30 @@ const ev = EVENTS[0], venue = buildVenue(ev), free = venue.seats.map(s => s.id);
 const H = `/api/events/${ev.id}/hold`, O = `/api/events/${ev.id}/orders`, S = `/api/events/${ev.id}/seats`;
 const who = { name: 'Ada', email: 'ada@example.com' };
 
-test('every event has unique seat ids, valid prices and seats that do not overlap', () => {
-  for (const e of EVENTS) {
+const oneEach = Object.keys(ARENAS).map(k => EVENTS.find(e => e.at === k));
+
+test('all 30 arenas are on the map with home games, and the schedule adds up', () => {
+  assert.equal(Object.keys(ARENAS).length, 30); assert.ok(oneEach.every(Boolean));
+  assert.deepEqual(Object.keys(SPOTS).sort(), Object.keys(ARENAS).sort());
+  assert.equal(new Set(EVENTS.map(e => e.id)).size, EVENTS.length); assert.ok(EVENTS.length > 1200);
+  const busy = new Set(); // nobody plays twice in a day, or against themselves
+  for (const e of EVENTS) { assert.notEqual(e.at, e.visitor); for (const k of [e.at, e.visitor]) { const d = k + e.date.slice(0, 10); assert.ok(!busy.has(d), d); busy.add(d); } }
+  for (const k of Object.keys(ARENAS)) { const n = EVENTS.filter(e => e.at === k).length; assert.ok(n >= 36 && n <= 42, `${k} has ${n} home games`); }
+});
+test('tip-off times are read in the arena\'s own time zone', () => {
+  assert.equal(tip({ date: '2027-01-15T19:30', tz: 'America/Los_Angeles' }).toISOString(), '2027-01-16T03:30:00.000Z');
+  assert.equal(tip({ date: '2027-03-20T19:00', tz: 'America/New_York' }).toISOString(), '2027-03-20T23:00:00.000Z');
+});
+test('a game that has started cannot be booked', async t => {
+  const { visitor, clock } = await boot(t); clock.t = +tip(ev) + 1;
+  assert.equal((await visitor()('PUT', H, { seats: [free[0]] })).status, 409);
+});
+
+test('every arena has unique seat ids, valid prices, about the right size and seats that do not overlap', () => {
+  for (const e of oneEach) {
     const v = buildVenue(e);
     assert.equal(v.byId.size, v.seats.length, e.id);
+    assert.ok(Math.abs(v.seats.length - ARENAS[e.at].seats) < 300, `${e.at}: ${v.seats.length}`);
     assert.ok(v.open.every(s => s.price >= e.lo && s.price <= e.hi && s.seats.length), e.id);
     const grid = new Map();
     for (const s of v.seats) {
@@ -56,7 +78,7 @@ test('best seats are adjacent, free and within budget', () => {
 
 test('every seat starts free', async t => {
   const { visitor } = await boot(t), a = visitor();
-  for (const e of EVENTS) assert.deepEqual((await a('GET', `/api/events/${e.id}/seats`)).body.taken, [], e.id);
+  for (const e of oneEach) assert.deepEqual((await a('GET', `/api/events/${e.id}/seats`)).body.taken, [], e.id);
 });
 
 test('a held seat cannot be taken by someone else, and a clash changes nothing', async t => {

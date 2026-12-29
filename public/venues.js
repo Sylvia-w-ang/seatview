@@ -34,7 +34,26 @@ const fan = (c, r, deg, n) => Array.from({ length: n }, (_, i) => {
 /** Flat blocks on the floor, facing an end stage. */
 const floor = (x, zs, w) => zs.map(z => line([x, z + w / 2], [x, z - w / 2], [1, 0], 'floor'));
 
-function layout(stage) {
+/** How many seats fit in a row of a section, d metres back. */
+const inRow = (c, d, pitch) => Math.floor((c.len(d) - .9) / pitch);
+/** An NBA bowl with as close to `want` seats as whole rows allow. */
+function nbaBowl(A, want) {
+  const court = [
+    line([-13, 9], [-1, 9], [0, 1], 'side'), line([1, 9], [13, 9], [0, 1], 'side'),
+    line([13, -9], [1, -9], [0, -1], 'side'), line([-1, -9], [-13, -9], [0, -1], 'side')];
+  const chunks = () => bowl(A.hx, A.hz, A.r, 3, 1, 2), ring = chunks(), count = d => ring.reduce((n, c) => n + inRow(c, d, PITCH.arena), 0);
+  const base = court.reduce((n, c) => n + 4 * inRow(c, 0, PITCH.arena), 0); let best = null;
+  for (let low = 20; low <= 24; low++) {
+    const back = 2.2 + low * .85 + 1.5; let n = base; for (let r = 0; r < low; r++) n += count(2.2 + r * .85);
+    for (let up = 1; up <= 26; up++) { n += count(back + (up - 1) * .85); const off = Math.abs(n - want); if (!best || off < best.off) best = { off, low, up, back }; }
+  }
+  const { low, up, back } = best;
+  return [{ name: 'Courtside', prefix: 'C', no: 1, d0: 0, y0: 0, rows: 4, depth: .95, rise: .12, map: 0, chunks: court },
+    { name: 'Lower bowl', no: 101, d0: 2.2, y0: 1, rows: low, depth: .85, rise: .38, map: 0, chunks: ring },
+    { name: 'Upper bowl', no: 201, d0: back, y0: 1 + low * .38 + 2.6, rows: up, depth: .85, rise: .55, map: 1, chunks: chunks() }];
+}
+
+function layout({ stage, seats }) {
   const A = { hx: 30, hz: 13, r: 8.5 }, S = { hx: 58, hz: 39, r: 12 };
   const arenaTiers = [
     { name: 'Lower bowl', no: 101, d0: 2.2, y0: 1, rows: 18, depth: .85, rise: .38, map: 0, chunks: bowl(A.hx, A.hz, A.r, 3, 1, 2) },
@@ -44,11 +63,7 @@ function layout(stage) {
     { name: 'Upper stand', no: 201, d0: 20.5, y0: 13, rows: 14, depth: .85, rise: .62, map: 2, chunks: bowl(S.hx, S.hz, S.r, 6, 4, 2) }];
   switch (stage) {
     case 'hockey': return { ...A, front: 'Ice', focal: [0, .5, 0], tiers: arenaTiers };
-    case 'basketball': return { ...A, front: 'Court', focal: [0, 1.5, 0], tiers: [
-      { name: 'Courtside', prefix: 'C', no: 1, d0: 0, y0: 0, rows: 4, depth: .95, rise: .12, map: 0, chunks: [
-        line([-13, 9], [-1, 9], [0, 1], 'side'), line([1, 9], [13, 9], [0, 1], 'side'),
-        line([13, -9], [1, -9], [0, -1], 'side'), line([-1, -9], [-13, -9], [0, -1], 'side')] },
-      ...arenaTiers] };
+    case 'basketball': return { ...A, front: 'Court', focal: [0, 1.5, 0], tiers: nbaBowl(A, seats || 18500) };
     case 'arena-concert': return { ...A, front: 'Stage', focal: [-22, 3.2, 0], stageFront: -17, tiers: [
       { name: 'Floor', prefix: 'F', no: 1, d0: 0, y0: 0, rows: 16, depth: .95, rise: 0, map: 0, chunks: floor(-13.5, [7.9, 0, -7.9], 7.2) },
       { name: 'Floor', prefix: 'F', no: 4, d0: 0, y0: 0, rows: 16, depth: .95, rise: 0, map: 0, chunks: floor(5, [7.9, 0, -7.9], 7.2) },
@@ -78,7 +93,7 @@ export function viewCost(v, s) {
 
 /** Everything known about an event's room: tiers, sections, seats (with stable ids) and section prices. */
 export function buildVenue(event) {
-  const v = { ...layout(event.stage), key: event.venue }, pitch = PITCH[event.venue];
+  const v = { ...layout(event), key: event.venue }, pitch = PITCH[event.venue];
   v.pitch = pitch; v.sections = []; v.seats = []; v.byId = new Map();
   for (const tier of v.tiers) tier.chunks.forEach((c, i) => {
     const mid = c.pos(.5, tier.d0 + tier.rows * tier.depth / 2);
@@ -86,7 +101,7 @@ export function buildVenue(event) {
       closed: v.stageFront !== undefined && c.place !== 'fan' && c.place !== 'floor' && mid[0] < v.stageFront + 1 };
     v.sections.push(sec);
     for (let r = 0; r < tier.rows; r++) {
-      const d = tier.d0 + r * tier.depth, len = c.len(d), n = Math.floor((len - .9) / pitch), row = [];
+      const d = tier.d0 + r * tier.depth, len = c.len(d), n = inRow(c, d, pitch), row = [];
       for (let k = 0; k < n; k++) {
         const t = .5 + (k - (n - 1) / 2) * pitch / len, [x, z] = c.pos(t, d), [bx, bz] = c.pos(t, d + 1);
         const s = { sec, r, k, x, z, y: tier.y0 + r * tier.rise, yaw: Math.atan2(bx - x, bz - z), m: c.pos(t, d + tier.map) };

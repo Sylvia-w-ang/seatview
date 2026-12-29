@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { EVENTS, HOLD_MS, MAX_SEATS } from './public/catalog.js';
+import { EVENTS, HOLD_MS, MAX_SEATS, onSale } from './public/catalog.js';
 import { buildVenue } from './public/venues.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url)), PUBLIC = path.join(ROOT, 'public');
@@ -29,14 +29,14 @@ export function createApp({ dbPath = 'seatview.db', now = Date.now } = {}) {
   const tx = fn => { db.exec('BEGIN IMMEDIATE'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 
   tx(() => {
-    const has = db.prepare('SELECT 1 FROM events WHERE id = ?'), addEvent = db.prepare('INSERT INTO events VALUES (?, ?)');
-    for (const e of EVENTS) if (!has.get(e.id)) addEvent.run(e.id, JSON.stringify(e));
+    const put = db.prepare('INSERT INTO events VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data');
+    for (const e of EVENTS) put.run(e.id, JSON.stringify(e)); // a new schedule can change a tip-off time
     // Databases made by earlier versions hold made-up sales: free those seats.
     db.exec("DELETE FROM seats WHERE order_id LIKE 'sample-%'; DELETE FROM orders WHERE id LIKE 'sample-%';");
   });
 
   const q = {
-    events: db.prepare('SELECT data FROM events'), event: db.prepare('SELECT data FROM events WHERE id = ?'),
+    event: db.prepare('SELECT data FROM events WHERE id = ?'),
     expire: db.prepare('DELETE FROM seats WHERE order_id IS NULL AND expires_at <= ?'),
     taken: db.prepare('SELECT seat_id, order_id, session, expires_at FROM seats WHERE event_id = ?'),
     mine: db.prepare('SELECT seat_id, expires_at FROM seats WHERE event_id = ? AND session = ? AND order_id IS NULL'),
@@ -51,13 +51,14 @@ export function createApp({ dbPath = 'seatview.db', now = Date.now } = {}) {
   const venues = new Map();
   const load = id => {
     const row = q.event.get(id); if (!row) throw new HttpError(404, 'No such event.');
-    if (!venues.has(id)) { const event = JSON.parse(row.data); venues.set(id, { event, venue: buildVenue(event) }); }
-    return venues.get(id);
+    const event = JSON.parse(row.data), key = event.at || id; // every game in an arena has the same seats and prices
+    if (!venues.has(key)) venues.set(key, buildVenue(event));
+    return { event, venue: venues.get(key) };
   };
   const orderOut = o => ({ id: o.id, eventId: o.event_id, name: o.name, email: o.email, total: o.total, createdAt: o.created_at, tickets: q.tickets.all(o.id) });
 
   const api = {
-    events: () => q.events.all().map(r => JSON.parse(r.data)),
+    events: () => EVENTS,
     seats(id, session) {
       const { venue } = load(id); q.expire.run(now());
       const taken = [], held = []; let expiresAt = null;
@@ -69,7 +70,8 @@ export function createApp({ dbPath = 'seatview.db', now = Date.now } = {}) {
     },
     /** Make this visitor's held seats exactly `seats`: all of them or, on a clash, no change. */
     hold(id, session, seats) {
-      const { venue } = load(id);
+      const { event, venue } = load(id);
+      if (!onSale(event, now()) && seats?.length) throw new HttpError(409, 'That game has already started.');
       if (!Array.isArray(seats) || seats.some(s => typeof s !== 'string' || !venue.byId.has(s))) throw new HttpError(400, 'Unknown seat.');
       seats = [...new Set(seats)];
       if (seats.length > MAX_SEATS) throw new HttpError(400, `You can hold up to ${MAX_SEATS} seats.`);

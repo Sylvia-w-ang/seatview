@@ -1,19 +1,25 @@
-// Sample events. Shared by the server (which seeds its database from them) and the browser demo.
-// lo / hi: cheapest and dearest seat price in whole dollars.
-export const EVENTS = [
-  { id: 'kestrels-ironwood', kind: 'sport', stage: 'hockey', title: 'Kestrels vs Ironwood', sub: 'Hockey, regular season',
-    venue: 'arena', date: '2027-02-13T19:00', lo: 45, hi: 260, home: '#c4162a', away: '#f4f4f0' },
-  { id: 'foundry-cascades', kind: 'sport', stage: 'basketball', title: 'Foundry vs Cascades', sub: 'Basketball, regular season',
-    venue: 'arena', date: '2027-02-20T19:30', lo: 35, hi: 420, home: '#f2a413', away: '#1d6f78' },
-  { id: 'lumen-tide', kind: 'concert', stage: 'arena-concert', title: 'Lumen Tide', sub: 'Afterglow tour',
-    venue: 'arena', date: '2027-03-05T20:00', lo: 60, hi: 310, home: '#ff4d8d', away: '#5b7cff' },
-  { id: 'halloran-trio', kind: 'concert', stage: 'theatre', title: 'The Halloran Trio', sub: 'An evening of jazz',
-    venue: 'theatre', date: '2027-04-09T20:00', lo: 40, hi: 145, home: '#ffb46b', away: '#a3262a' },
-  { id: 'meridian-albion', kind: 'sport', stage: 'soccer', title: 'Meridian City vs Port Albion', sub: 'Soccer, league match',
-    venue: 'stadium', date: '2027-05-15T16:00', lo: 30, hi: 180, home: '#1c4fd6', away: '#f6d32d' },
-  { id: 'marigold-riot', kind: 'concert', stage: 'stadium-concert', title: 'Marigold Riot', sub: 'Summer stadium show',
-    venue: 'stadium', date: '2027-06-19T19:30', lo: 55, hi: 350, home: '#ff8a1f', away: '#d42f6b' },
-];
-export const VENUE_NAMES = { arena: 'Harbour Arena', stadium: 'Meridian Park', theatre: 'Orpheum Hall' };
+// Every regular-season game that is on sale, made from the schedule (games.js) and the arenas (arenas.js).
+// Shared by the server and the browser. Prices are samples: lo / hi are the cheapest and dearest seat in whole dollars.
+import { ARENAS } from './arenas.js';
+import { GAMES } from './games.js';
+
+export const EVENTS = GAMES.map(([date, away, home]) => {
+  const h = ARENAS[home], a = ARENAS[away];
+  return { id: `${away}-${home}-${date.slice(0, 10)}`.toLowerCase(), kind: 'sport', stage: 'basketball', venue: 'arena', title: `${a.nick} at ${h.nick}`, names: [h.nick, a.nick],
+    at: home, visitor: away, place: h.arena, date, tz: h.tz, seats: h.seats, lo: 35, hi: 650, home: h.colors[0], trim: h.colors[1], away: a.colors[0] };
+});
 export const MAX_SEATS = 8;
 export const HOLD_MS = 8 * 60 * 1000;
+
+const tips = new Map();
+/** The real moment of a tip-off, from the arena's local time it is written in. */
+export function tip(e) {
+  const key = e.date + e.tz;
+  if (!tips.has(key)) {
+    const as = Date.parse(e.date + 'Z'), p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: e.tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(as).map(x => [x.type, x.value]));
+    tips.set(key, new Date(2 * as - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute)));
+  }
+  return tips.get(key);
+}
+/** Games stay on sale until they start. */
+export const onSale = (e, now = Date.now()) => tip(e) > now;
