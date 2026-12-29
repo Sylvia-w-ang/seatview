@@ -234,7 +234,7 @@ def HOU():   # curved limestone and glass corners under a low white arched roof
     return a
 
 def IND():   # a giant old Indiana fieldhouse: brick, limestone, steel windows and a long arched roof with glazed ends
-    g = 8; a = new('IND', g, 200); F = a.foot; arena = next(points(p['p']) for p in a.parts if poly(p['p']).area > 5000); B, S = '#97503a', '#d9cdb4'; x0, z0, x1, z1 = box2(arena); T = g + 21; full = F
+    g = 14; a = new('IND', g, 200); F = a.foot; arena = next(points(p['p']) for p in a.parts if poly(p['p']).area > 5000); B, S = '#97503a', '#d9cdb4'; x0, z0, x1, z1 = box2(arena); T = g + 21; full = F
     a.strip(full, g, T - 1.8, B, BRICK); a.strip(full, g, g + 2.2, S, STONE, off=.25); a.courses(full, [g + 7.4, g + 14.6], .8, .35, S, STONE); a.strip(full, T - 1.8, T, S, STONE, off=.5); a.fins(full, g + 2, T - 1.8, 7.2, 1.2, .5, B, BRICK, True); a.windows(full, g + 2.8, g + 7, 4.4, 3.8, 2.8, 9, '#4c6460', frame='#3f5a52'); a.windows(full, g + 8.6, g + 14.2, 4.4, 5.2, 2.8, 9, '#4c6460', frame='#3f5a52'); a.windows(full, g + 15.8, T - 2, 4.4, 2.9, 2.8, 9, '#4c6460', frame='#3f5a52'); a.flat(full, T - .5, '#a9a69c', ROOF)
     W = 47; X0, X1 = x0 + 4, x1 - 2; arch = lambda x, z: T + 3 + 17 * max(0, 1 - (z / W) ** 2) ** .72; body = rect((X0 + X1) / 2, 0, X1 - X0, 2 * W); a.strip(body, T - 1, T + 3.2, '#4d6f64', PANEL); a.roof(body, arch, '#b9c0bd', RIB, step=3)
     for x in np.arange(X0, X1 + 1, 11.4):   # the arches show through the roof as ribs
@@ -425,7 +425,7 @@ def SAC():   # silver panels stamped with leaves above glass, and five huge glas
     a.title(cx, cz + 34, T + 5, 60, 11, 150, '#5a2d81'); return a
 
 def SAS():   # silver roofs that swoop over brick corners, with a round stair tower at each; a glass front under a long sign
-    g = 8; a = new('SAS', g, 90); F = a.foot; T = g + 22; x0, z0, x1, z1 = box2(F); body = points(poly(F).buffer(-4).buffer(4)); a.hall = points(poly(body).union(poly(RIM['SAS']['rim']).buffer(1)).convex_hull); B = '#a4452f'
+    g = 12; a = new('SAS', g, 90); F = a.foot; T = g + 22; x0, z0, x1, z1 = box2(F); body = points(poly(F).buffer(-4).buffer(4)); a.hall = points(poly(body).union(poly(RIM['SAS']['rim']).buffer(1)).convex_hull); B = '#a4452f'
     a.strip(body, g, g + 5, '#c8b691', STONE); a.strip(body, g + 5, g + 15.6, B, BRICK); a.courses(body, [g + 5, g + 15], .7, .4, '#d9cba9', STONE); a.strip(body, g + 15.6, T, '#7d868c', RIB, off=.3); a.windows(body, g + 7, g + 14.6, 3.4, 5.6, 3, 9); a.windows(body, g + 1, g + 4.8, 4, 3, 2.4, 9)
     H = lambda x, z: T + 9.6 * max(0, 1 - (x / 86) ** 2) ** .9 - .8 * (abs(z) / 60) ** 2; hall = a.hall; a.strip(hall, T - 1, H, '#c4ccd1', RIB); a.roof(grow(hall, 1.5), H, '#ccd3d7', RIB, step=4); a.lip(hall, H, 3.4, 1.2, '#e2e7e9')
     for s in (-1, 1):   # low wings that curve down at both ends

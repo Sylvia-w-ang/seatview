@@ -2,7 +2,7 @@
 import { made, measure, power, real, small, CAST } from './real.js';
 import * as T from './vendor/three.module.min.js';
 import { BUILDINGS } from './buildings.js';
-import { rowIn, slice } from './venues.js';
+import { rowIn, slice, heightOf } from './venues.js';
 import { building, interior, ribbonTex, suiteTex, frontOf } from './arena.js';
 
 export const C = c => new T.Color(c);
@@ -63,7 +63,7 @@ function stands(v, L, accent, shell, e) {
     const A = knots(c, d0), B = knots(c, d1), p = (t, d, y) => { const [x, z] = c.pos(t, d); return [x, y, z]; };
     for (let i = 0; i + 1 < A.length; i++) quad(out, p(A[i], d0, y0), p(A[i + 1], d0, y0), p(B[i + 1], d1, y1), p(B[i], d1, y1));
   };
-  const last = v.tiers.at(-1), end = { back: last.d0 + (last.rows - .5) * last.depth, top: last.y0 + last.rows * last.rise }, outermost = t => t === last || (t.over && t.base === last);
+  const last = v.tiers.at(-1), end = { back: last.d0 + (Math.max(last.rows, ...last.chunks.map(c => c.wall || 0)) - .5) * last.depth, top: last.y0 + last.rows * last.rise }, outermost = t => t === last || (t.over && t.base === last);
   const wallAt = c => last.d0 + ((c.wall ?? last.rows) - .5) * last.depth; // some stretches of the outside wall stand closer in
   const outside_ = (c, back = end.back) => {
     strip(wall, c, back, 0, back, end.top + 1.2);
@@ -79,25 +79,26 @@ function stands(v, L, accent, shell, e) {
     if (c.place === 'floor' || t.suite) continue;
     const front = t.d0 - t.depth / 2, n = rowsOf(t, c), from = c.skip || 0; if (!n) continue;
     for (let r = from; r < n; r++) {
-      const y = t.y0 + r * t.rise, d = front + r * t.depth, q = rowIn(t, c, r); if (!q) continue;
+      const y = heightOf(t, r), d = front + r * t.depth, q = rowIn(t, c, r); if (!q) continue;
       strip(pos, q, d, y, d + t.depth, y);
-      if (t.rise) strip(pos, q, d + t.depth, y, d + t.depth, y + t.rise);
+      if (t.rise) strip(pos, q, d + t.depth, y, d + t.depth, heightOf(t, r + 1));
     }
     if (t.patches?.includes(c)) continue; // stands inside another section
-    if (from) { const d = front + from * t.depth; if (!c.lead) strip(pos, c, front, t.y0, d, t.y0); strip(wall, c, d, c.lead ? 0 : t.y0, d, t.y0 + from * t.rise); }
+    const base = t.base_ || 0, edge = front + base * t.depth, low = heightOf(t, base); // where the level usually begins; rows in front of that stand on the floor
+    if (from) { const d = front + from * t.depth; if (from > base) strip(pos, c, edge, low, d, low); strip(wall, c, d, from > base ? low : 0, d, heightOf(t, from)); }
     for (const q of c.doors || []) if (!q.patch) { // a tunnel: its floor, and the dark doorway at its back
-      const [a, b] = q.rows, hole = slice(c, q.end ? L => L - q.w : () => 0, q.end ? L => L : () => q.w), y = t.y0 + a * t.rise, d0 = front + a * t.depth, d1 = front + Math.min(b, n) * t.depth, top = t.y0 + Math.min(b, n) * t.rise;
+      const a = Math.max(q.rows[0], from), b = q.rows[1]; if (b <= a) continue; const hole = slice(c, q.end ? L => L - q.w : () => 0, q.end ? L => L : () => q.w), y = heightOf(t, a), d0 = front + a * t.depth, d1 = front + Math.min(b, n) * t.depth, top = heightOf(t, Math.min(b, n));
       strip(pos, hole, d0, y, d1, y); strip(dark, hole, d1 - .02, y, d1 - .02, top);
     }
     const back = front + n * t.depth, top = t.y0 + n * t.rise, next = c.next || t.next;
     if (t.bridge) { strip(wall, c, front, t.y0 - .7, back, t.y0 - .7); strip(wall, c, back, t.y0 - .7, back, top + 1); }
-    if (t.y0 >= .5 && !c.lead) {
-      const hang = t.y0 > 4 ? 1 : t.y0;
-      strip(fronts.get(t)[0], c, front, t.y0 - hang, front, t.y0 + .7);
+    if (low >= .5 && from >= base) {
+      const hang = low > 4 ? 1 : low;
+      strip(fronts.get(t)[0], c, edge, low - hang, edge, low + (base && t === v.tiers.find(q => !q.court) ? 0 : .7));
       if (t.y0 > 4 && !nba) strip(fronts.get(t)[1], c, front - .06, t.y0 - .75, front - .06, t.y0 - .15);
     }
     if (outermost(t) && !c.next) { const w = t === last ? wallAt(c) : end.back; if (back < w - .1) strip(pos, c, back, top, w, top); outside_(c, w); }
-    else if (v.key !== 'theatre' && t.y0 >= .5 && next) { // concourse and suites behind this level
+    else if (v.key !== 'theatre' && low >= .5 && next) { // concourse and suites behind this level
       const full = nba ? Math.max(back, next.over ? next.d0 - next.depth / 2 : next.d0 - next.depth / 2 - (next.d0 - (t.over ? t.base : t).d0 - (t.over ? t.base : t).rows * t.depth)) : back; // behind a shorter section the floor goes on, as high as its last row, to where the wall is
       if (full > back + .05) strip(pos, c, back, top - t.rise, full, top - t.rise);
       behind(t, c, full, top - t.rise, next.y0 + (nba ? -.05 : .2)); if (next.d0 - next.depth / 2 > full + .05) strip(pos, c, full, next.y0 - .05, next.d0 - next.depth / 2, next.y0 - .05);
@@ -106,9 +107,9 @@ function stands(v, L, accent, shell, e) {
   }
   for (const { tier: t, chunk: c } of v.gaps || []) { // a stretch of this level without seats: a deck, open to the court
     if (c.next || t.suite) continue; // another level stands there
-    const front = t.d0 - t.depth / 2, back = front + t.rows * t.depth, next = t.next;
-    strip(pos, c, front, t.y0, back, t.y0); strip(fronts.get(t)[0], c, front, t.y0 - 1, front, t.y0 + .9);
-    if (next) { behind(t, c, back, t.y0, next.y0 + .2); strip(pos, c, back, next.y0 - .05, next.d0 - next.depth / 2, next.y0 - .05); }
+    const front = t.d0 + ((t.base_ || 0) - .5) * t.depth, back = t.d0 + (t.rows - .5) * t.depth, next = t.next, y0 = heightOf(t, t.base_ || 0);
+    strip(pos, c, front, y0, back, y0); strip(fronts.get(t)[0], c, front, y0 - 1, front, y0 + .9);
+    if (next) { behind(t, c, back, y0, next.y0 + .2); strip(pos, c, back, next.y0 - .05, next.d0 - next.depth / 2, next.y0 - .05); }
     else outside_(c);
   }
   if (nba) for (const t of v.tiers.slice(1)) { // side walls, wherever a row stops and what is beside it doesn't go on
@@ -116,7 +117,7 @@ function stands(v, L, accent, shell, e) {
     const list = round(t), alone = t.over || t.court, edgeOf = (c, r, k) => c?.name ? rowIn(t, c, r)?.cut?.[k] ?? (rowIn(t, c, r) ? 0 : null) : null;
     list.forEach((c, i) => { for (const [o, k] of [[list[i - 1] || (alone ? null : list.at(-1)), 0], [list[i + 1] || (alone ? null : list[0]), 1]]) for (let r = 0; r < rowsOf(t, c); r++) {
       const mine = edgeOf(c, r, k); const theirs = edgeOf(o, r, 1 - k); if (mine === null || theirs !== null && Math.abs(mine + theirs) < .01) continue; if (mine && c.doors.some(q => q.patch && !!q.end === !!k && r >= q.rows[0] && r < q.rows[1])) continue;
-      const q = rowIn(t, c, r), d = t.d0 + (r - .5) * t.depth, y = t.y0 + r * t.rise, [x, z] = q.pos(k, d), [X, Z] = q.pos(k, d + t.depth), low = t.y0 - (alone && t.y0 ? 1 : .05); quad(wall, [x, low, z], [X, low, Z], [X, y, Z], [x, y, z]); } });
+      const q = rowIn(t, c, r), d = t.d0 + (r - .5) * t.depth, y = heightOf(t, r), [x, z] = q.pos(k, d), [X, Z] = q.pos(k, d + t.depth), low = r < (t.base_ || 0) ? 0 : heightOf(t, t.base_ || 0) - (alone && t.y0 ? 1 : .05); quad(wall, [x, low, z], [X, low, Z], [X, y, Z], [x, y, z]); } });
     if (t === last) list.forEach((c, i) => { const o = list[i + 1] || list[0], a = wallAt(c), b = wallAt(o); if (Math.abs(a - b) > .1) { const [x, z] = c.pos(1, a), [X, Z] = c.pos(1, b), y = end.top + 1.2; quad(wall, [x, 0, z], [X, 0, Z], [X, y, Z], [x, y, z]); quad(upper, [x, y, z], [X, y, Z], [X, y + 7.8, Z], [x, y + 7.8, z]); } });
   }
   const mesh = (arr, mat, to = g) => {
@@ -137,7 +138,7 @@ function stands(v, L, accent, shell, e) {
 /** Light boards, rails, suites, stairs and section numbers for an NBA arena. */
 function details(g, v, e, shell) {
   const band = (list, d, y0, y1, scale, off = 0) => { // a strip along these sections, with u in metres / scale
-    const p = [], uv = []; let u = 0; for (const c of list) { const D = typeof d === 'function' ? d(c) : d, L = c.len(D), K = knots(c, D); for (let i = 0; i + 1 < K.length; i++) { const a = c.pos(K[i], D), b = c.pos(K[i + 1], D), u0 = -(u + L * K[i]) / scale + off, u1 = -(u + L * K[i + 1]) / scale + off; p.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1]); uv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1); } u += L; }
+    const p = [], uv = []; let u = 0; for (const c of list) { const D = typeof d === 'function' ? d(c) : d, L = c.len(D), K = knots(c, D); for (let i = 0; i + 1 < K.length; i++) { const a = c.pos(K[i], D), b = c.pos(K[i + 1], D), u0 = (u + L * K[i]) / scale + off, u1 = (u + L * K[i + 1]) / scale + off; p.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1]); uv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1); } u += L; }
     const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(p, 3)); b.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); b.computeVertexNormals(); return b; };
   g.ribbons = []; const rib = ribbonTex(e), suite = suiteTex(), stairs = [], lines = [], signs = [];
   const gold = lam('#fff', { map: suite, emissive: '#fff', emissiveMap: suite, emissiveIntensity: .75, side: T.DoubleSide }), led = new T.MeshBasicMaterial({ map: rib, side: T.DoubleSide, toneMapped: false }), rail = lam('#c9ccd2', { side: T.DoubleSide });
@@ -150,12 +151,12 @@ function details(g, v, e, shell) {
         if (c.name) for (const k of [0, 1]) { const [x, z] = c.pos(k, front), [X, Z] = c.pos(k, rear), a = t.y0, b = t.y0 + 2.7; flat.push(x, a, z, X, a, Z, X, b, Z, x, a, z, X, b, Z, x, b, z); } }
       const f = new T.BufferGeometry(); f.setAttribute('position', new T.Float32BufferAttribute(flat, 3)); f.computeVertexNormals(); o(f, carpet);
       o(band(list, rear, t.y0, t.y0 + 2.7, 32), gold); o(band(list, front - .1, t.y0 + .05, t.y0 + .35, 4), black); return; }
-    if (t.y0 > 3) { o(band(list, front - .08, t.y0 - .95, t.y0 + .05, 32), led); if (!t.bridge) o(band(list, front - .04, t.y0 + .7, t.y0 + .73, 4), rail); }
-    if (next && !t.over) for (let i = 0; i < t.suites; i++) { const y = next.y0 - .95 - (t.suites - i) * 3.3; if (t.boxes?.some(b => b.floor === i)) continue; o(band(list, back - .06, y + .85, y + 3, 32), gold); o(band(list, back - .12, y + .55, y + .85, 4), black); }
+    const y0 = heightOf(t, t.base_ || 0), lip = front + (t.base_ || 0) * t.depth; if (y0 > 3) { o(band(list, lip - .08, y0 - .95, y0 + .05, 32), led); if (!t.bridge) o(band(list, lip - .04, y0 + .7, y0 + .73, 4), rail); }
+    if (next && !t.over) for (let i = 0; i < t.suites; i++) { const y = next.y0 - .95 - (t.suites - i) * 3.3, open = list.filter(c => !c.next); if (t.boxes?.some(b => b.floor === i) || !open.length) continue; o(band(open, back - .06, y + .85, y + 3, 32), gold); o(band(open, back - .12, y + .55, y + .85, 4), black); }
     if (t === v.tiers.at(-1)) shell.add(new T.Mesh(band(round(t), c => t.d0 + ((c.wall ?? t.rows) - .5) * t.depth - .08, top + 5.4, top + 6.5, 32, .3), led)); // the board along the top of the bowl
   });
   for (const s of v.sections) { const { tier: t, chunk: c } = s; if (t.court && !t.bridge && t.rise < .15 || t.suite) continue; const front = t.d0 - t.depth / 2, n = rowsOf(t, c);
-    for (let r = c.skip || 0; r < n; r++) if (rowIn(t, c, r) && !rowIn(t, c, r).cut?.[0]) for (const half of [0, 1]) { const d = front + (r + half * .5) * t.depth, [x, z] = c.pos(0, d), [X, Z] = c.pos(0, d + 1); stairs.push([x, t.y0 + r * t.rise + half * t.rise / 2, z, Math.atan2(X - x, Z - z), half ? t.rise / 2 : .02, t.depth / 2]); }
+    for (let r = c.skip || 0; r < n; r++) if (rowIn(t, c, r) && !rowIn(t, c, r).cut?.[0]) for (const half of [0, 1]) { const d = front + (r + half * .5) * t.depth, [x, z] = c.pos(0, d), [X, Z] = c.pos(0, d + 1); const y = heightOf(t, r), up = heightOf(t, r + 1) - y; stairs.push([x, y + half * up / 2, z, Math.atan2(X - x, Z - z), half ? up / 2 : .02, t.depth / 2]); }
     if (t.court && !t.bridge) continue; const w = 2.2, d = front + n * t.depth - .12, [x, z] = c.pos(.5, d), yaw = c.face ? c.face(.5, d) : 0; signs.push([s.id, x, t.y0 + n * t.rise + (t === v.tiers.at(-1) ? .75 : .45), z, yaw, w]); }
   const step = new T.InstancedMesh(at(new T.BoxGeometry(1.05, 1, 1), 0, .5, .5), lam('#8b8b94'), stairs.length), nose = new T.InstancedMesh(at(new T.BoxGeometry(1.05, .03, .06), 0, 0, .03), glow('#ffe9ad'), stairs.length), q = new T.Quaternion(), m = new T.Matrix4();
   stairs.forEach(([x, y, z, a, h, d], i) => { q.setFromAxisAngle(UP, a); step.setMatrixAt(i, m.compose(new T.Vector3(x, y, z), q, new T.Vector3(1, h, d))); nose.setMatrixAt(i, m.compose(new T.Vector3(x, y + h + .01, z), q, new T.Vector3(1, 1, 1))); }); g.add(step, nose);
@@ -421,8 +422,9 @@ export class SeatView {
     this.slabs = [];
     const size = { arena: 5, stadium: 7, theatre: 2.6 }[v.key];
     for (const s of v.open) {
-      const { tier: t, chunk: c } = s, from = c.skip || 0, a = t.d0 + (from - .5) * t.depth, b = t.d0 + (rowsOf(t, c) - .5) * t.depth, p = [], y0 = t.y0 + from * t.rise + .3, y1 = t.y0 + rowsOf(t, c) * t.rise + .3, cut = Math.min(.2, .5 / c.len(b)), T_ = t => cut + t * (1 - 2 * cut), A = knots(c, a), B = knots(c, b - .4);
-      for (let i = 0; i + 1 < A.length; i++) { const P0 = c.pos(T_(A[i]), a), P1 = c.pos(T_(A[i + 1]), a), P2 = c.pos(T_(B[i + 1]), b - .4), P3 = c.pos(T_(B[i]), b - .4); p.push(P0[0], y0, P0[1], P1[0], y0, P1[1], P2[0], y1, P2[1], P0[0], y0, P0[1], P2[0], y1, P2[1], P3[0], y1, P3[1]); }
+      const { tier: t, chunk: c } = s, from = c.skip || 0, n = rowsOf(t, c), p = [], stops = [from, ...(from < (t.base_ || 0) && n > t.base_ ? [t.base_] : []), n];
+      for (let j = 0; j + 1 < stops.length; j++) { const a = t.d0 + (stops[j] - .5) * t.depth, b = t.d0 + (stops[j + 1] - .5) * t.depth, y0 = heightOf(t, stops[j]) + .3, y1 = heightOf(t, stops[j + 1]) + .3, cut = Math.min(.2, .5 / c.len(b)), T_ = t => cut + t * (1 - 2 * cut), A = knots(c, a), B = knots(c, b - .4);
+        for (let i = 0; i + 1 < A.length; i++) { const P0 = c.pos(T_(A[i]), a), P1 = c.pos(T_(A[i + 1]), a), P2 = c.pos(T_(B[i + 1]), b - .4), P3 = c.pos(T_(B[i]), b - .4); p.push(P0[0], y0, P0[1], P1[0], y0, P1[1], P2[0], y1, P2[1], P0[0], y0, P0[1], P2[0], y1, P2[1], P3[0], y1, P3[1]); } }
       const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(p, 3));
       const m = new T.Mesh(geo, new T.MeshBasicMaterial({ side: T.DoubleSide })); m.sec = s; this.slabs.push(m);
     }
@@ -503,10 +505,10 @@ export class SeatView {
   }
   /** In front of and above the focused section, square to its rows. */
   closeUp(k) {
-    const s = this.focus, { tier: t, chunk: c } = s, R = rowsOf(t, c), H = R * t.depth, W = c.len(t.d0 + H), lean = this.v.key === 'theatre' ? 1.12 : .9, tan = Math.tan(23 * Math.PI / 180);
-    const d = (Math.max(W * .54 / (tan * k), H * .6 / tan) + H * .3) * this.reach, [mx, mz] = c.pos(.5, t.d0 + H / 2), a = s.mid.yaw + Math.PI, hx = Math.sin(a), hz = Math.cos(a);
+    const s = this.focus, { tier: t, chunk: c } = s, R = rowsOf(t, c), F = c.skip || 0, H = (R - F) * t.depth, W = c.len(t.d0 + R * t.depth), lean = this.v.key === 'theatre' ? 1.12 : .9, tan = Math.tan(23 * Math.PI / 180);
+    const d = (Math.max(W * .54 / (tan * k), H * .6 / tan) + H * .3) * this.reach, [mx, mz] = c.pos(.5, t.d0 + F * t.depth + H / 2), a = s.mid.yaw + Math.PI, hx = Math.sin(a), hz = Math.cos(a);
     this.panX = Math.max(-W / 2, Math.min(W / 2, this.panX)); this.panY = Math.max(-H / 2, Math.min(H / 2, this.panY)); this.dist = d;
-    const at_ = new T.Vector3(mx + hz * this.panX - hx * this.panY, t.y0 + R * t.rise / 2 + .5 + this.panY * t.rise / t.depth, mz - hx * this.panX - hz * this.panY);
+    const at_ = new T.Vector3(mx + hz * this.panX - hx * this.panY, (heightOf(t, F) + heightOf(t, R)) / 2 + .5 + this.panY * t.rise / t.depth, mz - hx * this.panX - hz * this.panY);
     const cam = new T.PerspectiveCamera(); cam.position.set(hx * Math.cos(lean), Math.sin(lean), hz * Math.cos(lean)).multiplyScalar(d).add(at_); cam.lookAt(at_);
     return { p: cam.position, q: cam.quaternion, fov: 46, near: Math.max(.5, d * .15), far: this.nba ? 6000 : d * 4 + 300 };
   }

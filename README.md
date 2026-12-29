@@ -48,6 +48,7 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | `public/arenas.js` | The 30 arenas: place, time zone, capacity, team colours |
 | `public/plans.js` | Every arena's levels, sections and rows |
 | `public/buildings.js` | Building outlines, first written by `tools/buildings.mjs`, then turned, moved or widened by hand by a few metres so that the stands fit inside. Map data © OpenStreetMap contributors, ODbL |
+| `public/seats.js` | Each section's real rows, doors, seat-1 side and, where published, seat numbers, written by `tools/seats.py` from facts on rateyourseats.com |
 | `public/games.js` | The schedule, written by `tools/schedule.mjs` |
 | `public/usmap.js` | The map, already projected (US Census Bureau and Natural Earth outlines, via us-atlas and world-atlas) |
 | `public/catalog.js` | Turns the schedule into events; real price range, hold length, seats per order |
@@ -65,9 +66,9 @@ Holds last 8 minutes from the first seat. Prices are always worked out on the se
 **Arenas.** `plans.js` holds each arena's sections: their names, order, gaps, floor seats and what faces centre court. They were checked by eye against
 the arena maps on [Seat Seven](https://seatseven.io/) in December 2026, which are a guide and not official plans; none of its files or drawings are used here.
 Row counts and labels come from published seating guides (mainly RateYourSeats, TickPick, TicketIQ and FromThisSeat).
-**Seats per row are an estimate**, because neither source has them, so seat numbers run from 1 beside the lower-numbered section but may not reach the real last number.
+**Rows are the published ones** (labels, order and which side seat 1 is on, for 1,977 sections, in `seats.js`). About 250 sections, nearly all at Madison Square Garden, Gainbridge Fieldhouse, Moda Center, Golden 1 Center and Capital One Arena, also have the exact seat numbers of each row. **Elsewhere the seats in a row are fitted** to the room and the arena's capacity, so the last number of a row may differ from the real one.
 The `est` notes list what else had to be estimated. `venues.js` builds the bowl from that, and fits only seat width, aisle width and how far the bowl stands back to the arena's capacity.
-Each bowl lands within 8% of the real capacity. Outside, each arena stands on its real footprint from OpenStreetMap, with its recorded heights and building parts where there are any.
+Each bowl lands within about 8% of the real capacity, except Madison Square Garden (15% under , partly because its suites are not drawn). Outside, each arena stands on its real footprint from OpenStreetMap, with its recorded heights and building parts where there are any.
 The facades and roofs on top are modelled by hand from public photographs and architects' descriptions, not from a survey, and carry no team logos.
 `plans.js` also gives each arena its own shape: how round or cut its corners are, which sections stop short or stand closer in, tunnels, stands behind stands,
 suites and Madison Square Garden's bridges.
