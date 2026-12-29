@@ -77,6 +77,8 @@ const MODELS = { NYK: { cap: 2.1, r: 66, x: .05, z: -.35, h: 40, middle: 36.8 },
   UTA: { front: 90, cap: 2.2, title: 60, signs: [[90, 31.1, 30, 3.4, '#4e008e', 2.7], [0, 31.1, 20, 3.2, '#4e008e', 2.7], [180, 31.1, 20, 3.2, '#4e008e', 2.7]] },
   WAS: { front: 75, title: 50, signs: [[95, 37, 44, 4.6, '#002b5c', 1], [0, 39, 44, 4.6, '#002b5c', 1], [180, 39, 44, 4.6, '#002b5c', 1]], screens: [[122, 25.5, 24, 9, 1.8]] },
 }, ready = {};
+/** Where the outside was a little too tight for the real shape of the stands: how much wider it is drawn, and how far it is moved (metres) so that no wall cuts through a seat. */
+const FIT = { BOS: [1, 0, -4], CLE: [1.08, -7, 7], DAL: [1.1, 0, -1], IND: [1.02, 0, 0], MIA: [1.11, 1, 0], MIL: [1.06, 1, 0], MIN: [1.04, -2, 1], NYK: [1.05, 0, 0], OKC: [1, 7, 0], SAC: [1, 5, 1], TOR: [1.02, 3, -2], WAS: [1.06, 0, 0] };
 /** Which way the camera looks when the outside is shown: the side with the main entrance. */
 export const frontOf = at => MODELS[at]?.front;
 /** Fetches an arena's detailed outside, if it has one. Without it (slow line, old browser) the simpler building is drawn. */
@@ -91,10 +93,11 @@ export function fetchModel(at) {
   })().catch(() => {}).finally(() => clearTimeout(t));
 }
 function detailed(g, model, spec, e, o) {
+  const [wider, dx, dz] = FIT[e.at] || [1, 0, 0];
   const mats = { solid: made({ vertexColors: true }), roof: made({ kind: spec.roof ?? ROOF, vertexColors: true }), glass: made({ glass: 1, vertexColors: true }), light: made({ glass: 2, vertexColors: true }) };
-  for (const p of model.parts) { const b = new T.BufferGeometry(); b.setAttribute('position', new T.BufferAttribute(p.pos, 4)); b.setAttribute('color', new T.BufferAttribute(p.color, 4, true)); b.setAttribute('made', new T.BufferAttribute(p.made, 1)); b.setIndex(new T.BufferAttribute(p.index, 1)); b.computeVertexNormals(); const m = new T.Mesh(b, mats[p.kind]); m.scale.setScalar(1 / model.step); m.castShadow = m.receiveShadow = p.kind === 'solid' || p.kind === 'roof'; (p.group === 'lid' ? g.full : g.walls).add(m); }
+  for (const p of model.parts) { const b = new T.BufferGeometry(); b.setAttribute('position', new T.BufferAttribute(p.pos, 4)); b.setAttribute('color', new T.BufferAttribute(p.color, 4, true)); b.setAttribute('made', new T.BufferAttribute(p.made, 1)); b.setIndex(new T.BufferAttribute(p.index, 1)); b.computeVertexNormals(); const m = new T.Mesh(b, mats[p.kind]); m.scale.set(wider / model.step, 1 / model.step, wider / model.step); m.position.set(dx, 0, dz); m.castShadow = m.receiveShadow = p.kind === 'solid' || p.kind === 'roof'; (p.group === 'lid' ? g.full : g.walls).add(m); }
   if (!spec.r) return dressed(g, spec, e, o);
-  const { r, x, z } = spec;
+  const r = spec.r * wider, x = spec.x * wider + dx, z = spec.z * wider + dz;
   add(g.edge, new T.RingGeometry(r - 1.4, r + 1.55, 96), lam('#d8ccb8', { side: T.DoubleSide }), x, 28.78, z, m => { m.rotation.x = -Math.PI / 2; m.receiveShadow = true; }); // caps the wall where the lid lifts off
   // The name round the rim and over both avenues, and the big screens above the doors
   const ink = '#2b2a33', w = 36, h = 2.8; for (const a of [Math.PI / 2, 0, -Math.PI / 2, Math.PI]) { const turn = w / (r + 2.1); add(g.full, new T.CylinderGeometry(r + 2.1, r + 2.1, h, 32, 1, true, Math.PI / 2 - a - turn / 2, turn), words(e.place, ink, w, h), x, 38.4, z); }
@@ -118,13 +121,13 @@ function dressed(g, spec, e, { body: { line, run }, bowl, cx, cz, roofAt, slab, 
 }
 /** The plan of a building: its footprint (pts), the main hall (hall, centred on cx, cz), the back of the stands (rim), the height of the bowl and of the eaves (H). */
 export function plan(v, b, e) {
-  const look = LOOKS[e.at], round = MODELS[e.at]?.r && ready[e.at], spec = MODELS[e.at], pts = []; for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
+  const look = LOOKS[e.at], round = MODELS[e.at]?.r && ready[e.at], spec = MODELS[e.at], [wider, dx, dz] = FIT[e.at] || [1, 0, 0], pts = []; for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i] * wider + dx, b.p[i + 1] * wider + dz]);
   if (pts.reduce((s, [x, z], i) => { const [a, c] = pts.at(i - 1); return s + a * z - x * c; }, 0) < 0) pts.reverse();
   const rim = outline(v, 1.5), last = v.tiers.at(-1), bowl = last.y0 + last.rows * last.rise + 1.6, H = round ? spec.h : Math.max(b.h * .85, roofY(v) + 1);
   // The hall: an oval inside the footprint, or the footprint itself without its small notches
   const h0 = hull(pts), lo = [0, 1].map(k => Math.min(...h0.map(q => q[k]))), hi = [0, 1].map(k => Math.max(...h0.map(q => q[k]))), cx = (lo[0] + hi[0]) / 2, cz = (lo[1] + hi[1]) / 2;
   let hall = h0; if (look.hall) { const [n, round] = look.hall; let a = (hi[0] - lo[0]) / 2 * .97, c = (hi[1] - lo[1]) / 2 * .97; if (round) a = c = Math.min(a, c); hall = Array.from({ length: 96 }, (_, i) => { const t = i / 96 * Math.PI * 2, C1 = Math.cos(t), S1 = Math.sin(t); return [cx + a * Math.sign(C1) * Math.abs(C1) ** (2 / n), cz + c * Math.sign(S1) * Math.abs(S1) ** (2 / n)]; }); }
-  if (round) hall = Array.from({ length: 96 }, (_, i) => [spec.x + (spec.r - .6) * Math.cos(i / 48 * Math.PI), spec.z + (spec.r - .6) * Math.sin(i / 48 * Math.PI)]);
+  if (round) hall = Array.from({ length: 96 }, (_, i) => [spec.x * wider + dx + (spec.r * wider - .6) * Math.cos(i / 48 * Math.PI), spec.z * wider + dz + (spec.r * wider - .6) * Math.sin(i / 48 * Math.PI)]);
   else for (let k = 0; k < 12 && rim.some(q => !inside(q, hall)); k++) hall = hall.map(([x, z]) => [cx + (x - cx) * 1.02, cz + (z - cz) * 1.02]);
   return { pts, rim, hall, bowl, H, cx, cz };
 }

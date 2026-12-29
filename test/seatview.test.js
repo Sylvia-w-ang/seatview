@@ -74,7 +74,7 @@ test('every arena has unique seat ids, valid prices, about the right size and se
 
 test('what the maps show in the middle of each side is there, sections run the right way round, and seat 1 is by the lower number', () => {
   for (const e of oneEach) {
-    const v = buildVenue(e), plan = PLANS[e.at], main = v.tiers.slice(1).filter(t => !t.over), middle = (t, c) => c.pos(.5, t.d0 + t.rows * t.depth / 2);
+    const v = buildVenue(e), plan = PLANS[e.at], main = v.tiers.filter(t => !t.over && !t.court && !t.suite), middle = (t, c) => c.pos(.5, t.d0 + t.rows * t.depth / 2);
     plan.levels.forEach(([, names, mid], i) => mid.forEach((m, k) => {
       if (m[0] === '~') return;
       const t = main[i], [x, z] = m.endsWith('|') ? t.chunks.find(c => c.label === m.slice(0, -1)).pos(plan.ccw ? 0 : 1, t.d0) : middle(t, t.chunks.find(c => c.label === m));

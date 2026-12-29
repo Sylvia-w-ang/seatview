@@ -2,7 +2,7 @@ import { MAX_SEATS, tip, onSale } from './catalog.js';
 import { ARENAS } from './arenas.js';
 import { UPDATED } from './games.js';
 import { SIZE, LAND, BORDERS, NEIGHBOURS, SPOTS } from './usmap.js';
-import { buildVenue, priceVenue, bestSeats, describe } from './venues.js';
+import { buildVenue, priceVenue, bestSeats, describe, footprint } from './venues.js';
 import { SeatView } from './scene.js';
 import { fetchModel } from './arena.js';
 import { fetchReal } from './real.js';
@@ -181,9 +181,7 @@ function drawAll() {
   const pt = p => { const [x, y] = turn(p); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); return x.toFixed(2) + ' ' + y.toFixed(2); };
   const size = venue.key === 'arena' ? 3.4 : venue.key === 'stadium' ? 4.4 : 1.9;
   for (const s of venue.sections) {
-    const { tier: t, chunk: c } = s, a = t.d0 + t.map - .5, b = a + (c.rows ?? t.rows) * t.depth, n = c.curve ? 8 : 1, p = [];
-    for (let i = 0; i <= n; i++) p.push(pt(c.pos(i / n, a))); for (let i = n; i >= 0; i--) p.push(pt(c.pos(i / n, b)));
-    const d = `M${p.join('L')}Z`;
+    const { tier: t, chunk: c } = s, a = t.d0 + t.map - .5 + (c.skip || 0) * t.depth, b = t.d0 + t.map - .5 + (c.rows ?? t.rows) * t.depth, d = `M${footprint(t, c, t.map).map(pt).join('L')}Z`;
     if (s.closed) { out += `<path class="shut" stroke-width=".2" d="${d}"/>`; continue; }
     const free = s.seats.reduce((k, x) => k + !taken.has(x.i), 0), off = !free || s.price > maxPrice, [cx, cy] = turn(c.pos(.5, (a + b) / 2)), has = s.seats.some(x => mine.includes(x.id));
     const label = `Section ${s.id}, ${t.name}, ${free ? `${money(s.price)}, ${free} seats left` : 'sold out'}`;

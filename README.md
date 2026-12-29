@@ -69,8 +69,10 @@ Row counts and labels come from published seating guides (mainly RateYourSeats, 
 The `est` notes list what else had to be estimated. `venues.js` builds the bowl from that, and fits only seat width, aisle width and how far the bowl stands back to the arena's capacity.
 Each bowl lands within 8% of the real capacity. Outside, the podium of each arena is its real footprint from OpenStreetMap, with heights where recorded.
 The hall above it, the materials, roofs, courts and scoreboards are an artist's impression (`looks.js`), not a survey, and carry no team logos.
-Not modelled: exact rake and sightlines, how rows vary from section to section, suites as seats, Madison Square Garden's Chase Bridges, Utah's newest sections
-above 103 to 106, and the steepness of the Intuit Dome's Wall. Exact copies need each arena's own drawings.
+`plans.js` also gives each arena its own shape: how round or cut its corners are, which sections stop short or stand closer in, tunnels, stands behind stands,
+suites and Madison Square Garden's bridges. `FIT` in `arena.js` widens or moves a building by a few metres where its walls would cut through the stands.
+Not modelled: exact rake and sightlines, doorways in the middle of a section, suites and party decks the maps leave unnumbered, and the steepness of the Intuit Dome's Wall.
+Exact copies need each arena's own drawings.
 Changing an arena's rows changes its seat ids, so don't do that once real tickets are sold.
 The layouts for concerts, soccer, hockey and a theatre are still in `venues.js` and `scene.js`, unused for now.
 
