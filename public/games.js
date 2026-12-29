@@ -1,6 +1,6 @@
 // The 2026-27 NBA regular season. Made by tools/schedule.mjs from ESPN's schedule; don't edit by hand.
 // [tip-off in the arena's local time, visitors, home, ESPN's number for the game]
-export const UPDATED = '2026-12-28';
+export const UPDATED = '2026-12-29';
 export const GAMES = [
 ["2026-10-20T15:00","BOS","DET",401909088],
 ["2026-10-20T19:00","PHI","NYK",401909089],
