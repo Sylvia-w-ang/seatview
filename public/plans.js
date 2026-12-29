@@ -13,6 +13,7 @@
 //   back: a smaller level over some of its sections: { name, sections, over: [first, last], after: rows kept in front, rows, first, gap }
 //   boxes: suites people can sit in, two rows each, on one of the floors above the level
 // shape: the inside edge of the bowl, see edge() in venues.js. max: half its length outside, to fit the building.
+// depth: metres from one row to the next, .82 unless the building is too tight for that.
 // ccw: this arena numbers its sections anticlockwise. floor: named seats beside the court, in the same four places, clockwise.
 // risers: more floor seats, [place, name, from, to, metres from centre court, rows]. bridges: seats hung from the roof.
 const run = (first, n, step = 1, pre = '', end = '') => Array.from({ length: n }, (_, i) => pre + (first + i * step) + end);
@@ -42,7 +43,7 @@ export const PLANS = {
   BOS: plan('club rows', [
     ['Loge', wide(run(1, 21), { 6: 1.3, 7: 1.3, 17: 1.3, 18: 1.3, 5: .8, 8: .8 }), ['12', '17|', '1', '6|'], 29, 1, 0, { lead: [3, '6 7 17 18'], doors: corners('14 18', .4) }],
     ['Club', ['C111', 'C113', 'C115', '~e:9', 'C137', 'C139', 'C141', 'C143', 'C145', '~w:9', 'C107', 'C109'], ['C141', '~w', 'C111', '~e'], 6, 'A', 2],
-    ['Balcony', run(301, 30), ['316', '323|', '301', '308|'], 15, 1]], { shape: LONG }),
+    ['Balcony', run(301, 30), ['316', '323|', '301', '308|'], 15, 1]], { shape: LONG, depth: .72 }),
   CHA: plan('200 level rows, lounge rows', [
     ['Lower level', wide(run(101, 17), { 102: 1.5, 103: 1.8, 116: 2.6, 108: .5, 111: .5 }), ['114', '117|', '105', '109|'], 22, 'A', 1, { skip: { .5: '108 111' } }],
     ['Lounge', ['L01', 'L02', 'L03', '~all:18'], ['~all', '~all', '~all', 'L02'], 4, 'A', 1],

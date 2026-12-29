@@ -107,10 +107,10 @@ function ring(shape, sections, mid, dm, ccw, between) {
   return ccw ? chunks.reverse() : chunks;
 }
 
-const DEPTH = .82, SUITE = 3.3;
+const SUITE = 3.3;
 /** An NBA arena from its levels (plans.js). Seats per row, and any unknown row count, come from the arena's capacity. */
 function nbaBowl(at) {
-  const { levels, shape, ccw, floor: named, risers = [], bridges = [] } = PLANS[at], A = { hx: 22, hz: 11, r: 10, ...shape }, want = ARENAS[at].seats * (levels.some(l => l[6]?.boxes) ? .98 : .95); // the rest are in suites
+  const { levels, shape, ccw, floor: named, risers = [], bridges = [], depth: DEPTH = .82 } = PLANS[at], A = { hx: 22, hz: 11, r: 10, ...shape }, want = ARENAS[at].seats * (levels.some(l => l[6]?.boxes) ? .98 : .95); // the rest are in suites
   // Two rows beside the court: along the near side, behind the left basket, along the far side, behind the right basket, clockwise.
   const beside = (place, from, to, dist) => { const n = { near: [0, 1], left: [-1, 0], far: [0, -1], right: [1, 0] }[place], p = q => n[0] ? [n[0] * dist, q] : [q, n[1] * dist]; return line(p(from), p(to), n, n[0] ? 'end' : 'side'); };
   const row = (names, from, to, place) => names.map((name, i) => { const w = (to - from) / names.length, g = Math.sign(w) * .25; return { ...beside(place, from + w * i + g, from + w * (i + 1) - g, place === 'left' || place === 'right' ? 18.45 : 9), name }; }).filter(c => c.name);

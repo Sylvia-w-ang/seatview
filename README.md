@@ -47,15 +47,15 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | `index.html` | The page. It is at the top level so GitHub Pages serves it |
 | `public/arenas.js` | The 30 arenas: place, time zone, capacity, team colours |
 | `public/plans.js` | Every arena's levels, sections and rows |
-| `public/buildings.js` | Building outlines, written by `tools/buildings.mjs`. Map data © OpenStreetMap contributors, ODbL |
+| `public/buildings.js` | Building outlines, first written by `tools/buildings.mjs`, then turned, moved or widened by hand by a few metres so that the stands fit inside. Map data © OpenStreetMap contributors, ODbL |
 | `public/games.js` | The schedule, written by `tools/schedule.mjs` |
 | `public/usmap.js` | The map, already projected (US Census Bureau and Natural Earth outlines, via us-atlas and world-atlas) |
 | `public/catalog.js` | Turns the schedule into events; real price range, hold length, seats per order |
 | `public/venues.js` | Geometry of every venue. The 3D model, prices and server all use it |
 | `public/looks.js` | How each arena looks: wall materials, roof shape, scoreboard, court, championship years, special features |
 | `public/arena.js` | Draws that: the building outside, and the court, lights, scoreboard and banners inside |
-| `public/models/` | Finely detailed outsides of all 30 arenas: real outlines, with facades drawn as an impression rather than scanned. Modelled in Higgsfield's 3D builder, packed by `tools/arena-model.py`. The simpler building shows if one cannot load |
-| `public/real.js`, `public/real/` | Real materials: photographed brick, concrete, stone, metal, grass and wood, a photographed sky, and the light of a real city square, from Poly Haven (public domain, CC0), prepared by `tools/real-materials.py`. Also draws the square, car parks, trees and town around each arena, which are invented. Plain materials show if they cannot load |
+| `public/models/` | The outsides of all 30 arenas and the real streets, buildings, parks and car parks around them, written by `tools/arenas_outside.py` (one function per arena, using `tools/outsides.py` and `tools/neighbourhood.py`). Map data © OpenStreetMap contributors, ODbL. A simpler building shows if one cannot load |
+| `public/real.js`, `public/real/` | Real materials: photographed brick, concrete, stone, metal, grass and wood, a photographed sky, and the light of a real city square, from Poly Haven (public domain, CC0), prepared by `tools/real-materials.py`. Also draws the ground around each arena. The town further away than about 340 metres, and the trees, are invented. Plain materials show if they cannot load |
 | `public/scene.js` | The 3D view (three.js): stands, seats, cameras, picking |
 | `public/app.js`, `store.js` | The interface, and its link to the API |
 
@@ -67,10 +67,10 @@ the arena maps on [Seat Seven](https://seatseven.io/) in December 2026, which ar
 Row counts and labels come from published seating guides (mainly RateYourSeats, TickPick, TicketIQ and FromThisSeat).
 **Seats per row are an estimate**, because neither source has them, so seat numbers run from 1 beside the lower-numbered section but may not reach the real last number.
 The `est` notes list what else had to be estimated. `venues.js` builds the bowl from that, and fits only seat width, aisle width and how far the bowl stands back to the arena's capacity.
-Each bowl lands within 8% of the real capacity. Outside, the podium of each arena is its real footprint from OpenStreetMap, with heights where recorded.
-The hall above it, the materials, roofs, courts and scoreboards are an artist's impression (`looks.js`), not a survey, and carry no team logos.
+Each bowl lands within 8% of the real capacity. Outside, each arena stands on its real footprint from OpenStreetMap, with its recorded heights and building parts where there are any.
+The facades and roofs on top are modelled by hand from public photographs and architects' descriptions, not from a survey, and carry no team logos.
 `plans.js` also gives each arena its own shape: how round or cut its corners are, which sections stop short or stand closer in, tunnels, stands behind stands,
-suites and Madison Square Garden's bridges. `FIT` in `arena.js` widens or moves a building by a few metres where its walls would cut through the stands.
+suites and Madison Square Garden's bridges.
 Not modelled: exact rake and sightlines, doorways in the middle of a section, suites and party decks the maps leave unnumbered, and the steepness of the Intuit Dome's Wall.
 Exact copies need each arena's own drawings.
 Changing an arena's rows changes its seat ids, so don't do that once real tickets are sold.

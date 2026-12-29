@@ -1,5 +1,6 @@
 // Writes public/buildings.js: every arena's real outline and its neighbours, from OpenStreetMap (© OpenStreetMap contributors, ODbL).
 // Run it again only if an arena moves or is rebuilt: node tools/buildings.mjs
+// The published file was then adjusted by hand (turned, moved or widened by a few metres, so the stands fit inside): keep the other arenas' lines from it.
 import { writeFileSync } from 'node:fs';
 import { ARENAS } from '../public/arenas.js';
 import { buildVenue } from '../public/venues.js';
