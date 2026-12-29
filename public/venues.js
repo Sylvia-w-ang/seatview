@@ -165,10 +165,18 @@ export function buildVenue(event) {
   for (const s of v.open) { s.mid = s.rows[s.rows.length >> 1][s.rows[s.rows.length >> 1].length >> 1]; s.cost = viewCost(v, s.mid); }
   const costs = v.open.map(s => s.cost), a = Math.min(...costs), b = Math.max(...costs);
   for (const s of v.open) {
-    const q = Math.pow((b - s.cost) / (b - a), 1.5);
-    s.price = Math.round((event.lo + (event.hi - event.lo) * q) / 5) * 5;
-    s.band = Math.min(4, Math.floor(q * 5));
+    s.worth = Math.pow((b - s.cost) / (b - a), 1.5); // 0 for the worst view, 1 for the best
+    s.band = Math.min(4, Math.floor(s.worth * 5));
   }
+  return priceVenue(v, event);
+}
+/**
+ * Set every section's price for one game. The cheapest section costs what the game's cheapest real ticket does. The rest is an estimate:
+ * prices climb with the view, to about 12 times that for a cheap game and 5 times for a dear one, and never past the dearest real ticket.
+ */
+export function priceVenue(v, { lo, hi }) {
+  const top = Math.min(hi, lo * Math.max(4, Math.min(12, 10 * (25 / lo) ** .3)));
+  for (const s of v.open) s.price = Math.round(lo * (top / lo) ** s.worth);
   return v;
 }
 

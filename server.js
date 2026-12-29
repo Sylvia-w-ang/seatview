@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { EVENTS, HOLD_MS, MAX_SEATS, onSale } from './public/catalog.js';
-import { buildVenue } from './public/venues.js';
+import { buildVenue, priceVenue } from './public/venues.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url)), PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8' };
@@ -51,9 +51,9 @@ export function createApp({ dbPath = 'seatview.db', now = Date.now } = {}) {
   const venues = new Map();
   const load = id => {
     const row = q.event.get(id); if (!row) throw new HttpError(404, 'No such event.');
-    const event = JSON.parse(row.data), key = event.at || id; // every game in an arena has the same seats and prices
+    const event = JSON.parse(row.data), key = event.at || id; // every game in an arena has the same seats, at its own prices
     if (!venues.has(key)) venues.set(key, buildVenue(event));
-    return { event, venue: venues.get(key) };
+    return { event, venue: priceVenue(venues.get(key), event) };
   };
   const orderOut = o => ({ id: o.id, eventId: o.event_id, name: o.name, email: o.email, total: o.total, createdAt: o.created_at, tickets: q.tickets.all(o.id) });
 
@@ -96,6 +96,7 @@ export function createApp({ dbPath = 'seatview.db', now = Date.now } = {}) {
         if (!held.length) throw new HttpError(409, 'Your hold ran out. Pick your seats again.');
         // Payment belongs here: charge first, then sell the seats. See README.
         const price = s => venue.byId.get(s).sec.price;
+        if (body.expect !== undefined && body.expect !== held.reduce((t, s) => t + price(s), 0)) throw new HttpError(409, 'Prices were updated since you opened this page. Reload it to see the new ones.');
         const o = { id: randomBytes(5).toString('hex').toUpperCase(), event_id: id, session, name, email, total: held.reduce((t, s) => t + price(s), 0), created_at: now() };
         q.order.run(o.id, id, session, name, email, o.total, o.created_at);
         for (const s of held) q.sell.run(o.id, price(s), randomBytes(12).toString('hex').toUpperCase(), id, s);

@@ -39,7 +39,7 @@ const demo = {
     const s = read(), h = live(s, id);
     if (!h) throw Object.assign(new Error('Your hold ran out. Pick your seats again.'), { status: 409 });
     const tickets = h.seats.map(seat => ({ seat, price: venue.byId.get(seat).sec.price, code: code(12) }));
-    const o = { id: code(5), eventId: id, ...who, total: tickets.reduce((n, t) => n + t.price, 0), createdAt: Date.now(), tickets };
+    const o = { id: code(5), eventId: id, name: who.name, email: who.email, total: tickets.reduce((n, t) => n + t.price, 0), createdAt: Date.now(), tickets };
     s.orders.unshift(o); delete s.holds[id]; write(s); return o;
   },
   orders: async () => read().orders,

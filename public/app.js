@@ -2,7 +2,7 @@ import { MAX_SEATS, tip, onSale } from './catalog.js';
 import { ARENAS } from './arenas.js';
 import { UPDATED } from './games.js';
 import { SIZE, LAND, BORDERS, NEIGHBOURS, SPOTS } from './usmap.js';
-import { buildVenue, bestSeats, describe } from './venues.js';
+import { buildVenue, priceVenue, bestSeats, describe } from './venues.js';
 import { SeatView } from './scene.js';
 import { openStore } from './store.js';
 
@@ -55,14 +55,16 @@ function drawGames(more = 0) {
 function showHome(k = '') { at = k; drawUSA(); drawGames(); $('games').scrollTop = 0; }
 
 // ---------- Event ----------
+const dayOf = d => new Date(d + 'T12:00').toLocaleDateString('en', { month: 'long', day: 'numeric' });
 async function showEvent(e) {
   event = e; section = seen = null; mine = []; expiresAt = null; taken = new Set();
   $('e-title').textContent = e.title; $('e-meta').textContent = `${when(e)}. ${e.place}, ${ARENAS[e.at].city}`; $('e-back').href = '#' + e.at; $('e-back').textContent = `All games at ${e.place}`;
   $('v-load').hidden = false; $('v-load').textContent = 'Building the venue…'; $('v-seat').textContent = $('v-facts').textContent = ''; $('map').innerHTML = ''; $('tray').hidden = true;
   await new Promise(r => setTimeout(r, 30)); // let the page paint first
   if (event !== e) return;
-  if (!venues.has(e.at)) { if (venues.size > 5) venues.clear(); venues.set(e.at, buildVenue(e)); } // same arena, same seats and prices
-  venue = venues.get(e.at);
+  if (!venues.has(e.at)) { if (venues.size > 5) venues.clear(); venues.set(e.at, buildVenue(e)); } // same arena, same seats
+  venue = priceVenue(venues.get(e.at), e);
+  $('e-price').innerHTML = (e.real ? `Real tickets for this game: <b>${money(e.lo)} to ${money(e.hi)}</b>, ${e.listed.toLocaleString('en')} listed on <a href="${esc(e.link)}" target="_blank" rel="noopener">Vivid Seats</a>, checked ${dayOf(UPDATED)}. ` : 'No real listing found for this game, so prices follow an ordinary game here. ') + 'The price of each section is estimated from its view.';
   const prices = venue.open.map(s => s.price), lo = Math.min(...prices), hi = Math.max(...prices);
   Object.assign($('f-max'), { min: lo, max: hi, value: hi }); maxPrice = hi; $('f-out').textContent = money(hi);
   try { await refresh(); } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
@@ -315,7 +317,7 @@ $('c-form').onsubmit = async ev => {
   if (!name) { err.textContent = 'Enter the name for the tickets.'; return $('c-name').focus(); }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Enter a valid email address.'; return $('c-email').focus(); }
   $('c-ok').disabled = true; err.textContent = '';
-  try { await chain; await store.buy(event.id, { name, email }, event, venue); mine = []; expiresAt = null; $('checkout').close(); location.hash = 'tickets'; toast('You’re going! Your tickets are below.'); }
+  try { await chain; await store.buy(event.id, { name, email, expect: total() }, event, venue); mine = []; expiresAt = null; $('checkout').close(); location.hash = 'tickets'; toast('You’re going! Your tickets are below.'); }
   catch (x) { err.textContent = x.message; } finally { $('c-ok').disabled = false; }
 };
 setInterval(tick, 1000);
@@ -332,7 +334,7 @@ const boot = async d => {
   $('c-name').value = d?.name || ''; $('c-email').value = d?.email || '';
   store = await openStore();
   if (store.demo) $('demo-note').textContent += ' Your holds and tickets are saved only in this browser.';
-  const last = store.events.reduce((d, e) => e.date > d ? e.date : d, ''); $('g-date').min = new Date().toLocaleDateString('en-CA'); $('g-date').max = last.slice(0, 10); $('g-updated').textContent = `Schedule from ESPN, checked ${new Date(UPDATED + 'T12:00').toLocaleDateString('en', { month: 'long', day: 'numeric', year: 'numeric' })}.`;
+  const last = store.events.reduce((d, e) => e.date > d ? e.date : d, ''); $('g-date').min = new Date().toLocaleDateString('en-CA'); $('g-date').max = last.slice(0, 10); $('g-updated').textContent = `Schedule and lowest prices (Vivid Seats) from ESPN, checked ${new Date(UPDATED + 'T12:00').toLocaleDateString('en', { month: 'long', day: 'numeric', year: 'numeric' })}.`;
   route(); window.started = true; sessionStorage.removeItem('retried');
 };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);

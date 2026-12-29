@@ -24,6 +24,10 @@ This downloads the season from ESPN's public schedule into `public/games.js`, ch
 played somewhere other than the home team's arena, which are left out. Commit the result. Behind a proxy, set `NODE_USE_ENV_PROXY=1`.
 Games disappear from the site at tip-off by themselves.
 
+**Prices.** ESPN's feed also carries the cheapest and dearest ticket listed on Vivid Seats for each game, and how many are listed. The cheapest
+section costs exactly that cheapest ticket; the other sections are an estimate from their view (`priceVenue()` in `venues.js`). Real prices for
+each section and row need a ticket seller's own feed.
+
 ## Put the full version online
 
 `render.yaml` sets the site up on [Render](https://render.com), with the database on a permanent disk. This is a paid plan.
@@ -46,7 +50,7 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | `public/buildings.js` | Building outlines, written by `tools/buildings.mjs`. Map data © OpenStreetMap contributors, ODbL |
 | `public/games.js` | The schedule, written by `tools/schedule.mjs` |
 | `public/usmap.js` | The map, already projected (US Census Bureau and Natural Earth outlines, via us-atlas and world-atlas) |
-| `public/catalog.js` | Turns the schedule into events; sample prices, hold length, seats per order |
+| `public/catalog.js` | Turns the schedule into events; real price range, hold length, seats per order |
 | `public/venues.js` | Geometry of every venue. The 3D model, prices and server all use it |
 | `public/looks.js` | How each arena looks: wall materials, roof shape, scoreboard, court, championship years, special features |
 | `public/arena.js` | Draws that: the building outside, and the court, lights, scoreboard and banners inside |

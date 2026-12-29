@@ -7,7 +7,7 @@ import { SPOTS } from '../public/usmap.js';
 import { BUILDINGS } from '../public/buildings.js';
 import { PLANS } from '../public/plans.js';
 import { LOOKS } from '../public/looks.js';
-import { buildVenue, bestSeats } from '../public/venues.js';
+import { buildVenue, bestSeats, priceVenue } from '../public/venues.js';
 import { readFileSync } from 'node:fs';
 import { stamped } from '../stamp.js';
 
@@ -60,7 +60,7 @@ test('every arena has unique seat ids, valid prices, about the right size and se
     assert.equal(v.byId.size, v.seats.length, e.id);
     const full = v.seats.length / ARENAS[e.at].seats; assert.ok(full > .92 && full < 1.08, `${e.at}: ${v.seats.length}`); // the published rows and sections, and still about the real capacity
     assert.ok(v.sections.every(s => s.rows.every(r => r.length)), e.at); assert.ok(BUILDINGS[e.at].p.length >= 16, e.at);
-    assert.ok(v.open.every(s => s.price >= e.lo && s.price <= e.hi && s.seats.length), e.id);
+    assert.ok(v.open.every(s => s.price >= e.lo && s.price <= e.hi && s.seats.length), e.id); assert.equal(Math.min(...v.open.map(s => s.price)), e.lo);
     const grid = new Map();
     for (const s of v.seats) {
       const k = [s.x, s.y, s.z].map(n => Math.floor(n));
@@ -89,12 +89,17 @@ test('every arena has a look of its own', () => {
   assert.equal(new Set(Object.values(LOOKS).map(l => JSON.stringify([l.walls, l.roof]))).size, 30);
 });
 
+test('each game has its own real prices, and links to where they come from', () => {
+  const next = EVENTS.filter(e => e.real); assert.ok(next.every(e => e.lo > 0 && e.hi >= e.lo && e.link.startsWith('https://www.vividseats.com/')));
+  if (next.length > 1) { const v = buildVenue(next[0]); priceVenue(v, next[1]); assert.equal(Math.min(...v.open.map(s => s.price)), next[1].lo); }
+});
+
 test('best seats are adjacent, free and within budget', () => {
   const sold = new Set(venue.seats.filter(s => s.i % 7 < 2).map(s => s.i)); // leaves runs of five
-  const g = bestSeats(venue, sold, 4, 120);
+  const cap = (ev.lo + Math.max(...venue.open.map(s => s.price))) / 2, g = bestSeats(venue, sold, 4, cap);
   assert.equal(g.length, 4);
-  g.forEach((s, i) => { assert.ok(!sold.has(s.i) && s.sec.price <= 120); if (i) assert.equal(s.k, g[i - 1].k + 1); });
-  assert.equal(bestSeats(venue, sold, 2, 1), null);
+  g.forEach((s, i) => { assert.ok(!sold.has(s.i) && s.sec.price <= cap); if (i) assert.equal(s.k, g[i - 1].k + 1); });
+  assert.equal(bestSeats(venue, sold, 2, ev.lo - 1), null);
 });
 
 test('every seat starts free', async t => {
@@ -131,6 +136,7 @@ test('buying turns holds into tickets at the server price, private to the buyer'
   const { visitor } = await boot(t), a = visitor(), b = visitor(), seats = free.slice(0, 2);
   await a('PUT', H, { seats });
   assert.equal((await a('POST', O, { name: 'Ada', email: 'nope' })).status, 400);
+  assert.equal((await a('POST', O, { ...who, expect: 1 })).status, 409); // the page showed an old price
   const o = await a('POST', O, { ...who, total: 1 });
   assert.equal(o.status, 201);
   assert.equal(o.body.total, seats.reduce((n, s) => n + venue.byId.get(s).sec.price, 0));
