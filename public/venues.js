@@ -3,6 +3,9 @@
 //
 // A "chunk" is one section's footprint: pos(t, d) gives [x, z] at t (0..1 along a row) and d (distance back).
 
+import { ARENAS } from './arenas.js';
+import { PLANS } from './plans.js';
+
 const PITCH = { arena: .58, stadium: .62, theatre: .56 };
 
 const line = (p, q, n, place) => {
@@ -35,25 +38,67 @@ const fan = (c, r, deg, n) => Array.from({ length: n }, (_, i) => {
 const floor = (x, zs, w) => zs.map(z => line([x, z + w / 2], [x, z - w / 2], [1, 0], 'floor'));
 
 /** How many seats fit in a row of a section, d metres back. */
-const inRow = (c, d, pitch) => Math.floor((c.len(d) - .9) / pitch);
-/** An NBA bowl with as close to `want` seats as whole rows allow. */
-function nbaBowl(A, want) {
-  const court = [
-    line([-13, 9], [-1, 9], [0, 1], 'side'), line([1, 9], [13, 9], [0, 1], 'side'),
-    line([13, -9], [1, -9], [0, -1], 'side'), line([-1, -9], [-13, -9], [0, -1], 'side')];
-  const chunks = () => bowl(A.hx, A.hz, A.r, 3, 1, 2), ring = chunks(), count = d => ring.reduce((n, c) => n + inRow(c, d, PITCH.arena), 0);
-  const base = court.reduce((n, c) => n + 4 * inRow(c, 0, PITCH.arena), 0); let best = null;
-  for (let low = 20; low <= 24; low++) {
-    const back = 2.2 + low * .85 + 1.5; let n = base; for (let r = 0; r < low; r++) n += count(2.2 + r * .85);
-    for (let up = 1; up <= 26; up++) { n += count(back + (up - 1) * .85); const off = Math.abs(n - want); if (!best || off < best.off) best = { off, low, up, back }; }
-  }
-  const { low, up, back } = best;
-  return [{ name: 'Courtside', prefix: 'C', no: 1, d0: 0, y0: 0, rows: 4, depth: .95, rise: .12, map: 0, chunks: court },
-    { name: 'Lower bowl', no: 101, d0: 2.2, y0: 1, rows: low, depth: .85, rise: .38, map: 0, chunks: ring },
-    { name: 'Upper bowl', no: 201, d0: back, y0: 1 + low * .38 + 2.6, rows: up, depth: .85, rise: .55, map: 1, chunks: chunks() }];
+const inRow = (c, d, pitch, aisle = .9) => Math.floor((c.len(d) - aisle) / pitch);
+/**
+ * A ring of sections clockwise round a rounded rectangle. names: section names in order (null: no seats there).
+ * mid: the two names (or a number halfway between two) that face centre court, on the +z and -z side.
+ * Sections are cut square to the rows, and are equally wide at depth dm on each half.
+ */
+function ring({ hx, hz, r }, names, mid, dm) {
+  const sx = hx - r, sz = hz - r, H = Math.PI / 2, N = names.length;
+  // Straight pieces: start, direction, normal. Corners: centre and starting angle.
+  const parts = [{ p: [0, hz], u: [-1, 0], n: [0, 1], l: sx }, { c: [-sx, sz], a: H }, { p: [-hx, sz], u: [0, -1], n: [-1, 0], l: 2 * sz }, { c: [-sx, -sz], a: 2 * H },
+    { p: [-sx, -hz], u: [1, 0], n: [0, -1], l: 2 * sx }, { c: [sx, -sz], a: 3 * H }, { p: [hx, -sz], u: [0, 1], n: [1, 0], l: 2 * sz }, { c: [sx, sz], a: 0 }, { p: [sx, hz], u: [-1, 0], n: [0, 1], l: sx }];
+  const size = (k, d) => parts[k].c ? (r + d) * H : parts[k].l, total = parts.reduce((n, _, k) => n + size(k, dm), 0);
+  const num = x => +String(x).replace(/\D+/, ''), index = m => { // where a name, or a number between two, comes in the list
+    if (typeof m === 'string') return names.indexOf(m);
+    const first = num(names[0]), step = num(names[1]) - first; return (m - first) / step; };
+  const a = index(mid[0]), b = index(mid[1]);
+  const turn = c => c <= b ? .5 * (c - a) / (b - a) : .5 + .5 * (c - b) / (a + N - b);
+  const cut = f => { let s = (f - Math.floor(f)) * total, k = 0; while (k < 8 && s > size(k, dm)) s -= size(k++, dm); return [k, size(k, dm) ? Math.min(1, s / size(k, dm)) : 0]; };
+  return names.map((name, i) => {
+    let lo = i - .5, hi = i + .5; if (hi <= a) { lo += N; hi += N; } // sections before the first centre close the circle
+    const f0 = lo < a ? .5 * (lo - a) / (a + N - b) : turn(lo), f1 = turn(hi), [k0, t0] = cut(f0), [k1, t1] = cut(f1), bits = [];
+    for (let k = k0, n = 0; n < 10; n++, k = (k + 1) % 9) { const last = k === k1 && !(n === 0 && t1 < t0); bits.push([k, n ? 0 : t0, last ? t1 : 1]); if (last) break; }
+    const len = d => bits.reduce((n, [k, s, e]) => n + size(k, d) * (e - s), 0);
+    const spot = (t, d) => { let s = t * len(d);
+      for (const [j, [k, from, to]] of bits.entries()) { const L = size(k, d), l = L * (to - from); if (s > l && j < bits.length - 1) { s -= l; continue; }
+        const q = parts[k], f = from + (L ? s / L : 0); if (q.c) { const w = q.a + H * f, c = Math.cos(w), z = Math.sin(w); return [q.c[0] + (r + d) * c, q.c[1] + (r + d) * z, c, z]; }
+        return [q.p[0] + q.u[0] * L * f + q.n[0] * d, q.p[1] + q.u[1] * L * f + q.n[1] * d, ...q.n]; } };
+    const [x, , nx, nz] = spot(.5, dm), place = Math.abs(nz) > .93 || Math.abs(x) < 10 ? 'side' : Math.abs(nx) > .93 ? 'end' : 'corner';
+    return { name, place, curve: true, len, pos: (t, d) => { const p = spot(t, d); return [p[0], p[1]]; }, face: (t, d) => { const p = spot(t, d); return Math.atan2(p[2], p[3]); } };
+  });
 }
 
-function layout({ stage, seats }) {
+const DEPTH = .82, SUITE = 3.3;
+/** An NBA arena from its published levels (plans.js). Seat width, and any unknown row count, come from the arena's capacity. */
+function nbaBowl(at) {
+  const { levels, shape } = PLANS[at], A = { hx: 19, hz: 10, r: 6, ...shape }, want = ARENAS[at].seats * .95; // the rest are in suites
+  const court = [
+    line([13, 9], [1, 9], [0, 1], 'side'), line([-1, 9], [-13, 9], [0, 1], 'side'),
+    line([-13, -9], [-1, -9], [0, -1], 'side'), line([1, -9], [13, -9], [0, -1], 'side')].map((c, i) => ({ ...c, name: 'C' + (i + 1) }));
+  const make = (extra, grow) => {
+    const tiers = [{ name: 'Courtside', d0: 0, y0: 0, rows: 2, depth: .95, rise: .12, map: 0, first: 1, chunks: court }]; let d = 2.2, y = .5;
+    levels.forEach(([name, names, mid, n, first, suites], i) => {
+      const rows = n || extra, rise = levels.length > 1 && i === levels.length - 1 ? .56 : i ? .46 : .33;
+      tiers.push({ name, d0: d, y0: y, rows, depth: DEPTH, rise, map: i * 1.2, first, suites: suites || 0, chunks: ring({ ...A, hx: A.hx + grow, hz: A.hz + grow / 2 }, names, mid, d + rows * DEPTH / 2) });
+      d += rows * DEPTH + (suites === 0 ? 1.4 : 1); y += rows * rise + (suites === 0 ? 1.3 : 1 + suites * SUITE);
+    });
+    return tiers;
+  };
+  // Everything published stays as it is. What isn't (seat and aisle width, how far the bowl stands back, an unknown row count) is fitted to the capacity.
+  let best = null;
+  for (const extra of levels.some(l => !l[3]) ? [13, 15, 17, 19, 21, 23] : [0]) for (const grow of [0, 2, 4, 6]) {
+    const tiers = make(extra, grow), lens = tiers.flatMap(t => t.chunks.filter(c => c.name).flatMap(c => Array.from({ length: t.rows }, (_, r) => c.len(t.d0 + r * t.depth))));
+    for (const pitch of [.51, .53, .55, .57, .59]) for (const aisle of [.9, 1.2, 1.5]) {
+      const off = Math.abs(lens.reduce((n, l) => n + Math.floor((l - aisle) / pitch), 0) - want) + Math.abs(pitch - .53) * 4000 + (aisle - .9) * 400 + grow * 30;
+      if (!best || off < best.off) best = { off, tiers, pitch, aisle, grow };
+    }
+  }
+  return { ...A, hx: A.hx + best.grow, hz: A.hz + best.grow / 2, front: 'Court', focal: [0, 1.5, 0], tiers: best.tiers, pitch: best.pitch, aisle: best.aisle, clockwise: true };
+}
+
+function layout({ stage, at }) {
   const A = { hx: 30, hz: 13, r: 8.5 }, S = { hx: 58, hz: 39, r: 12 };
   const arenaTiers = [
     { name: 'Lower bowl', no: 101, d0: 2.2, y0: 1, rows: 18, depth: .85, rise: .38, map: 0, chunks: bowl(A.hx, A.hz, A.r, 3, 1, 2) },
@@ -63,7 +108,7 @@ function layout({ stage, seats }) {
     { name: 'Upper stand', no: 201, d0: 20.5, y0: 13, rows: 14, depth: .85, rise: .62, map: 2, chunks: bowl(S.hx, S.hz, S.r, 6, 4, 2) }];
   switch (stage) {
     case 'hockey': return { ...A, front: 'Ice', focal: [0, .5, 0], tiers: arenaTiers };
-    case 'basketball': return { ...A, front: 'Court', focal: [0, 1.5, 0], tiers: nbaBowl(A, seats || 18500) };
+    case 'basketball': return nbaBowl(at);
     case 'arena-concert': return { ...A, front: 'Stage', focal: [-22, 3.2, 0], stageFront: -17, tiers: [
       { name: 'Floor', prefix: 'F', no: 1, d0: 0, y0: 0, rows: 16, depth: .95, rise: 0, map: 0, chunks: floor(-13.5, [7.9, 0, -7.9], 7.2) },
       { name: 'Floor', prefix: 'F', no: 4, d0: 0, y0: 0, rows: 16, depth: .95, rise: 0, map: 0, chunks: floor(5, [7.9, 0, -7.9], 7.2) },
@@ -81,7 +126,9 @@ function layout({ stage, seats }) {
   throw new Error('Unknown stage: ' + stage);
 }
 
-export const rowName = r => r < 26 ? String.fromCharCode(65 + r) : 'A' + String.fromCharCode(65 + r - 26);
+const letters = r => r < 26 ? String.fromCharCode(65 + r) : 'A' + String.fromCharCode(65 + r - 26);
+/** Rows are lettered, or numbered from tier.first. */
+const rowOf = (tier, r) => typeof tier.first === 'number' ? String(tier.first + r) : letters(r);
 
 /** Effective distance: how far the seat is, worsened by a sideways angle to an end stage. Lower is better. */
 export function viewCost(v, s) {
@@ -93,19 +140,20 @@ export function viewCost(v, s) {
 
 /** Everything known about an event's room: tiers, sections, seats (with stable ids) and section prices. */
 export function buildVenue(event) {
-  const v = { ...layout(event), key: event.venue }, pitch = PITCH[event.venue];
-  v.pitch = pitch; v.sections = []; v.seats = []; v.byId = new Map();
+  const v = { ...layout(event), key: event.venue }, pitch = v.pitch || PITCH[event.venue];
+  v.pitch = pitch; v.sections = []; v.seats = []; v.byId = new Map(); v.gaps = [];
   for (const tier of v.tiers) tier.chunks.forEach((c, i) => {
+    if (c.name === null) return v.gaps.push({ tier, chunk: c });
     const mid = c.pos(.5, tier.d0 + tier.rows * tier.depth / 2);
-    const sec = { id: (tier.prefix || '') + (tier.no + i), tier, chunk: c, seats: [], rows: [],
+    const sec = { id: c.name || (tier.prefix || '') + (tier.no + i), tier, chunk: c, seats: [], rows: [],
       closed: v.stageFront !== undefined && c.place !== 'fan' && c.place !== 'floor' && mid[0] < v.stageFront + 1 };
     v.sections.push(sec);
     for (let r = 0; r < tier.rows; r++) {
-      const d = tier.d0 + r * tier.depth, len = c.len(d), n = inRow(c, d, pitch), row = [];
+      const d = tier.d0 + r * tier.depth, len = c.len(d), n = inRow(c, d, pitch, v.aisle), row = [];
       for (let k = 0; k < n; k++) {
-        const t = .5 + (k - (n - 1) / 2) * pitch / len, [x, z] = c.pos(t, d), [bx, bz] = c.pos(t, d + 1);
-        const s = { sec, r, k, x, z, y: tier.y0 + r * tier.rise, yaw: Math.atan2(bx - x, bz - z), m: c.pos(t, d + tier.map) };
-        s.id = `${sec.id}-${rowName(r)}-${k + 1}`;
+        const t = .5 + (k - (n - 1) / 2) * pitch / len, [x, z] = c.pos(t, d), [bx, bz] = c.face ? [] : c.pos(t, d + 1);
+        const s = { sec, r, k, x, z, y: tier.y0 + r * tier.rise, yaw: c.face ? c.face(t, d) : Math.atan2(bx - x, bz - z), row: rowOf(tier, r), m: c.pos(t, d + tier.map) };
+        s.id = `${sec.id}-${s.row}-${k + 1}`;
         if (sec.closed) (v.closedSeats ||= []).push(s);
         else { s.i = v.seats.length; v.seats.push(s); v.byId.set(s.id, s); }
         row.push(s);

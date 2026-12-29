@@ -28,7 +28,7 @@
     <div class="slatehead"><h2 id="g-title"></h2><span id="g-count" aria-live="polite"></span><p id="g-sub"></p></div>
     <div id="games"></div>
     <button id="g-more">Show more games</button>
-    <p class="note"><span id="g-updated"></span> <span id="demo-note">This is a demo, not a ticket seller, and it has no connection to the NBA or its teams. Prices and tickets are samples and won’t get you into a game.</span></p>
+    <p class="note"><span id="g-updated"></span> <span id="demo-note">This is a demo, not a ticket seller, and it has no connection to the NBA or its teams. Prices and tickets are samples and won’t get you into a game.</span> Seating follows published plans, with some details estimated. Building outlines: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
   </section>
 </main>
 
@@ -46,7 +46,7 @@
         <button id="m-back" hidden>Whole venue</button>
         <div class="vbtns"><button id="z-in" aria-label="Zoom in">+</button><button id="z-out" aria-label="Zoom out">−</button><button id="z-reset">Reset</button></div>
       </div>
-      <div class="vbar"><button id="v-roof" aria-pressed="false">Show roof</button><div id="key"></div><span class="tip" id="v-tip"></span></div>
+      <div class="vbar"><button id="v-roof" aria-pressed="false">Show outside</button><div id="key"></div><span class="tip" id="v-tip"></span></div>
     </section>
     <section class="pick" aria-label="Choose seats">
       <div class="find">
@@ -83,7 +83,7 @@
   // If a browser ever holds a half-updated copy of the site, fetch the page again (once) instead of leaving it stuck
   addEventListener('error', e => { if (e.message && !window.started && !sessionStorage.retried) { sessionStorage.retried = 1; location.reload(); } });
 </script>
-<script type="importmap">{"imports":{"./public/app.js":"./public/app.js?v=2aa37b9699","./public/scene.js":"./public/scene.js?v=487a275650","./public/store.js":"./public/store.js?v=4db680e825","./public/venues.js":"./public/venues.js?v=e87d7e639b","./public/catalog.js":"./public/catalog.js?v=2a7a0d2f48","./public/arenas.js":"./public/arenas.js?v=f1c7175d6c","./public/games.js":"./public/games.js?v=0d5877e8d2","./public/usmap.js":"./public/usmap.js?v=a097668b78"}}</script>
-<script type="module" src="public/app.js?v=2aa37b9699"></script>
+<script type="importmap">{"imports":{"./public/app.js":"./public/app.js?v=255fcfc272","./public/scene.js":"./public/scene.js?v=e6e914d91a","./public/store.js":"./public/store.js?v=4db680e825","./public/venues.js":"./public/venues.js?v=98df7ebecd","./public/catalog.js":"./public/catalog.js?v=2a7a0d2f48","./public/arenas.js":"./public/arenas.js?v=f1c7175d6c","./public/games.js":"./public/games.js?v=0d5877e8d2","./public/usmap.js":"./public/usmap.js?v=a097668b78","./public/plans.js":"./public/plans.js?v=69cffbd640","./public/buildings.js":"./public/buildings.js?v=b9e489b2ec"}}</script>
+<script type="module" src="public/app.js?v=255fcfc272"></script>
 </body>
 </html>

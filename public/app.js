@@ -2,7 +2,7 @@ import { MAX_SEATS, tip, onSale } from './catalog.js';
 import { ARENAS } from './arenas.js';
 import { UPDATED } from './games.js';
 import { SIZE, LAND, BORDERS, NEIGHBOURS, SPOTS } from './usmap.js';
-import { buildVenue, bestSeats, describe, rowName } from './venues.js';
+import { buildVenue, bestSeats, describe } from './venues.js';
 import { SeatView } from './scene.js';
 import { openStore } from './store.js';
 
@@ -13,7 +13,7 @@ const zone = e => new Intl.DateTimeFormat('en-US', { timeZone: e.tz, timeZoneNam
 const clock = e => `${new Date(e.date).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })} ${zone(e)}`;
 const when = e => `${new Date(e.date).toLocaleDateString('en', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}, ${clock(e)}`;
 const day = d => new Date(d).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
-const seatText = s => `Section ${s.sec.id}, row ${rowName(s.r)}, seat ${s.k + 1}`;
+const seatText = s => `Section ${s.sec.id}, row ${s.row}, seat ${s.k + 1}`;
 
 let store, view, venue, event, section = null, seen = null, maxPrice = 0;
 let taken = new Set(), mine = [], expiresAt = null, skew = 0, saving = 0, chain = Promise.resolve();
@@ -86,15 +86,15 @@ function caption(seat) {
   const model = !view || view.mode === 'model'; seated(!model);
   $('v-model').setAttribute('aria-pressed', model); $('v-seatview').setAttribute('aria-pressed', !model);
   $('v-roof').hidden = !model || !!view?.focus || venue.key === 'theatre';
-  $('v-roof').setAttribute('aria-pressed', !!view?.roof); $('v-roof').textContent = view?.roof ? 'Hide roof' : 'Show roof';
+  $('v-roof').setAttribute('aria-pressed', !!view?.roof); $('v-roof').textContent = view?.roof ? 'Show seats' : 'Show outside';
   $('v-tip').textContent = model ? 'Drag to turn, scroll or pinch to zoom' : 'Drag to look around';
-  const picked = mine.includes(seen.id), ref = `${rowName(seen.r)}${seen.k + 1}`;
+  const picked = mine.includes(seen.id), ref = `row ${seen.row}, seat ${seen.k + 1}`;
   $('v-seatview').textContent = !model ? 'From the seat' : picked ? `See view from ${ref}` : 'From the seat'; $('v-seatview').classList.toggle('go', model && picked);
   if (model) {
     if (view?.focus) $('v-tip').textContent = 'Drag to move, scroll or pinch to zoom';
     const s = seat || (view?.focus && picked ? seen : null), state = s && (mine.includes(s.id) ? 'yours' : taken.has(s.i) ? 'taken' : money(s.sec.price));
-    $('v-seat').textContent = s ? `Row ${rowName(s.r)}, seat ${s.k + 1}` : event.place;
-    $('v-facts').textContent = s ? `Section ${s.sec.id}, ${state}` : view?.roof ? 'Hide the roof to pick seats' : 'Click any seat to pick it';
+    $('v-seat').textContent = s ? `Row ${s.row}, seat ${s.k + 1}` : event.place;
+    $('v-facts').textContent = s ? `Section ${s.sec.id}, ${state}` : view?.roof ? 'Go back to the seats to pick one' : 'Click any seat to pick it';
     return;
   }
   const s = seen, d = describe(venue, s);
@@ -198,9 +198,9 @@ function drawSection(s) {
   const cols = w / venue.pitch, px = Math.max($('map').clientWidth, cols * 25), first = s.seats.find(x => x === seen) || s.seats.find(x => !taken.has(x.i)) || s.mid;
   let out = `<text class="lbl" x="${x0 + w / 2}" y="${y0 + .6}" style="font-size:.75px">${venue.front} this way ↑</text>`;
   for (const row of s.rows) {
-    for (const [e, k] of [[row[0], 1], [row.at(-1), -1]]) { const q = pts.get(e), n = pts.get(row[k > 0 ? 1 : row.length - 2]), f = 1.35; out += `<text class="lbl" x="${q[0] + (q[0] - n[0]) * f}" y="${q[1] + (q[1] - n[1]) * f}" style="font-size:.42px">${rowName(e.r)}</text>`; }
+    for (const [e, k] of [[row[0], 1], [row.at(-1), -1]]) { const q = pts.get(e), n = pts.get(row[k > 0 ? 1 : row.length - 2]), f = 1.35; out += `<text class="lbl" x="${q[0] + (q[0] - n[0]) * f}" y="${q[1] + (q[1] - n[1]) * f}" style="font-size:.42px">${e.row}</text>`; }
     for (const x of row) {
-      const [cx, cy] = pts.get(x), on = mine.includes(x.id), no = !on && taken.has(x.i), t = `Row ${rowName(x.r)}, seat ${x.k + 1}, ${no ? 'taken' : on ? 'yours' : money(s.price)}`;
+      const [cx, cy] = pts.get(x), on = mine.includes(x.id), no = !on && taken.has(x.i), t = `Row ${x.row}, seat ${x.k + 1}, ${no ? 'taken' : on ? 'yours' : money(s.price)}`;
       out += `<g class="seat${on ? ' on' : ''}${no ? ' no' : ''}${x === seen ? ' see' : ''}" data-key="${x.id}" role="checkbox" aria-checked="${on}" ${no ? 'aria-disabled="true"' : ''} tabindex="${x === first ? 0 : -1}" aria-label="${t}"><title>${t}</title><rect x="${cx - .29}" y="${cy - .42}" width=".58" height=".84" fill="transparent"/><circle cx="${cx}" cy="${cy}" r=".23" stroke-width=".07" fill="${no ? 'none' : band(s)}"/></g>`;
     }
   }
@@ -229,7 +229,7 @@ function hit(t) {
 const total = () => mine.reduce((n, id) => n + venue.byId.get(id).sec.price, 0);
 function drawTray() {
   $('tray').hidden = !mine.length; if (!mine.length) { if ($('checkout').open) $('checkout').close(); return; }
-  $('chips').innerHTML = mine.map(id => { const s = venue.byId.get(id); return `<div class="chip${s === seen ? ' see' : ''}"><button data-see="${id}" aria-label="See the view from ${seatText(s)}">${s.sec.id} ${rowName(s.r)}${s.k + 1}, ${money(s.sec.price)}</button><button data-drop="${id}" aria-label="Remove ${seatText(s)}">✕</button></div>`; }).join('');
+  $('chips').innerHTML = mine.map(id => { const s = venue.byId.get(id); return `<div class="chip${s === seen ? ' see' : ''}"><button data-see="${id}" aria-label="See the view from ${seatText(s)}">${s.sec.id}, row ${s.row}, seat ${s.k + 1}: ${money(s.sec.price)}</button><button data-drop="${id}" aria-label="Remove ${seatText(s)}">✕</button></div>`; }).join('');
   $('t-buy').textContent = `Checkout ${money(total())}`; tick();
 }
 function tick() {

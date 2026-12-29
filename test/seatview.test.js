@@ -4,6 +4,8 @@ import { createApp } from '../server.js';
 import { EVENTS, HOLD_MS, tip } from '../public/catalog.js';
 import { ARENAS } from '../public/arenas.js';
 import { SPOTS } from '../public/usmap.js';
+import { BUILDINGS } from '../public/buildings.js';
+import { PLANS } from '../public/plans.js';
 import { buildVenue, bestSeats } from '../public/venues.js';
 import { readFileSync } from 'node:fs';
 import { stamped } from '../stamp.js';
@@ -55,7 +57,8 @@ test('every arena has unique seat ids, valid prices, about the right size and se
   for (const e of oneEach) {
     const v = buildVenue(e);
     assert.equal(v.byId.size, v.seats.length, e.id);
-    assert.ok(Math.abs(v.seats.length - ARENAS[e.at].seats) < 300, `${e.at}: ${v.seats.length}`);
+    const full = v.seats.length / ARENAS[e.at].seats; assert.ok(full > .92 && full < 1.08, `${e.at}: ${v.seats.length}`); // the published rows and sections, and still about the real capacity
+    assert.ok(v.sections.every(s => s.rows.every(r => r.length)), e.at); assert.ok(BUILDINGS[e.at].p.length >= 16, e.at);
     assert.ok(v.open.every(s => s.price >= e.lo && s.price <= e.hi && s.seats.length), e.id);
     const grid = new Map();
     for (const s of v.seats) {
@@ -65,6 +68,17 @@ test('every arena has unique seat ids, valid prices, about the right size and se
           assert.ok(Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z) > .5, `${e.id}: ${o.id} overlaps ${s.id}`);
       const g = grid.get(k.join()) || []; g.push(s); grid.set(k.join(), g);
     }
+  }
+});
+
+test('the published centre sections face centre court, and sections run clockwise', () => {
+  for (const e of oneEach) {
+    const v = buildVenue(e);
+    PLANS[e.at].levels.forEach(([, names, mid], i) => mid.forEach((m, k) => {
+      const s = v.sections.find(s => s.tier === v.tiers[i + 1] && s.id === (names.includes(m) ? m : names.find(n => n === m || n === String(m)))); if (!s) return; // halfway between two, or numbered past the last
+      const x = s.seats.reduce((n, q) => n + q.x, 0) / s.seats.length, z = s.seats[0].z; assert.ok(Math.abs(x) < 1.5 && (k ? z < 0 : z > 0), `${e.at} ${s.id}: ${x}`);
+    }));
+    const s = v.sections.find(s => s.tier === v.tiers[1] && s.chunk.place === 'side' && s.seats[0].z > 0); assert.ok(s.rows[0][0].x > s.rows[0].at(-1).x, e.at);
   }
 });
 

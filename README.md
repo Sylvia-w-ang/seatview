@@ -42,6 +42,8 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | `stamp.js` | Run `npm run stamp` after changing anything in `public/`, so browsers never mix old and new files |
 | `index.html` | The page. It is at the top level so GitHub Pages serves it |
 | `public/arenas.js` | The 30 arenas: place, time zone, capacity, team colours |
+| `public/plans.js` | Every arena's levels, sections and rows |
+| `public/buildings.js` | Building outlines, written by `tools/buildings.mjs`. Map data © OpenStreetMap contributors, ODbL |
 | `public/games.js` | The schedule, written by `tools/schedule.mjs` |
 | `public/usmap.js` | The map, already projected (US Census Bureau and Natural Earth outlines, via us-atlas and world-atlas) |
 | `public/catalog.js` | Turns the schedule into events; sample prices, hold length, seats per order |
@@ -52,8 +54,13 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 **No double selling.** Each held or sold seat is a row keyed on (event, seat), so the database refuses a second one.
 Holds last 8 minutes from the first seat. Prices are always worked out on the server.
 
-**Arenas.** All 30 share one bowl design, with rows added or removed to match each arena's real capacity (within 300 seats) and the team's colours.
-Section numbers and prices are not the real ones. Changing an arena's rows changes its seat ids, so don't do that once real tickets are sold.
+**Arenas.** `plans.js` holds each arena's levels, section numbers, row counts and centre-court sections, taken from published seating guides
+(mainly RateYourSeats, TickPick, TicketIQ and FromThisSeat). Its `est` notes list what those guides don't say and had to be estimated.
+`venues.js` builds the bowl from that, and fits only seat width, aisle width and how far the bowl stands back to the arena's capacity.
+Each bowl lands within 8% of the real capacity. Outside, every arena has its real footprint and neighbours from OpenStreetMap, with heights where recorded.
+Not modelled: exact rake and sightlines, sections with fewer rows than their level, suites as seats, Miami's 400 level, Madison Square Garden's Chase Bridges,
+the Intuit Dome's Wall as a single block, and real facades. Exact copies need each arena's own drawings.
+Changing an arena's rows changes its seat ids, so don't do that once real tickets are sold.
 The layouts for concerts, soccer, hockey and a theatre are still in `venues.js` and `scene.js`, unused for now.
 
 ## Before selling real tickets
@@ -61,5 +68,5 @@ The layouts for concerts, soccer, hockey and a theatre are still in `venues.js` 
 - **Payment.** `buy()` in `server.js` marks where to charge. No payment is taken today.
 - **Accounts and email.** Orders belong to the browser that bought them (a cookie), and nothing is emailed.
 - **Admin and door scanning.** There are no screens for adding events, refunds, or checking the QR codes at the gate.
-- **Real seating plans.** Each arena needs its measured plan and section numbers.
+- **Exact seating plans.** Each arena's own seat list has to replace `plans.js`.
 - **Rights.** This demo has no connection to the NBA, its teams or its arenas. Selling tickets to their games needs their agreement.

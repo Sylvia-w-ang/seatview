@@ -1,5 +1,6 @@
 // The view from a seat: builds each venue in three.js from the same geometry as the seat map.
 import * as T from './vendor/three.module.min.js';
+import { BUILDINGS } from './buildings.js';
 
 const C = c => new T.Color(c);
 const lam = (color, o = {}) => new T.MeshLambertMaterial({ color, ...o });
@@ -45,7 +46,7 @@ const LOOK = {
 const seatColor = e => { const c = C(e.home), h = c.getHSL({}); return c.setHSL(h.h, Math.min(h.s, .75), Math.max(.13, Math.min(.27, h.l))); };
 /** Concrete steps, front walls and an outer wall, following every section's real curve. */
 function stands(v, L, accent, shell) {
-  const g = new T.Group(), pos = [], wall = [], upper = [], glass = [], fronts = new Map(v.tiers.map(t => [t, [[], []]]));
+  const g = new T.Group(), pos = [], wall = [], upper = [], glass = [], suites = [], fronts = new Map(v.tiers.map(t => [t, [[], []]]));
   const quad = (out, a, b, c, d) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
   const strip = (out, c, d0, y0, d1, y1) => {
     const n = c.curve ? 6 : 1;
@@ -62,8 +63,8 @@ function stands(v, L, accent, shell) {
       strip(pos, c, d, y, d + t.depth, y);
       if (t.rise) strip(pos, c, d + t.depth, y, d + t.depth, y + t.rise);
     }
-    const back = front + t.rows * t.depth, top = t.y0 + t.rows * t.rise;
-    if (t.y0 > .5) {
+    const back = front + t.rows * t.depth, top = t.y0 + t.rows * t.rise, next = v.tiers[v.tiers.indexOf(t) + 1];
+    if (t.y0 >= .5) {
       const hang = t.y0 > 4 ? 1 : t.y0;
       strip(fronts.get(t)[0], c, front, t.y0 - hang, front, t.y0 + .7);
       if (t.y0 > 4) strip(fronts.get(t)[1], c, front - .06, t.y0 - .75, front - .06, t.y0 - .15);
@@ -73,10 +74,15 @@ function stands(v, L, accent, shell) {
       if (v.key !== 'stadium') strip(upper, c, back, top + 1.2, back, top + 9);
       if (v.key !== 'theatre') { strip(glass, c, back + .12, 2.5, back + .12, 7); strip(glass, c, back + .12, top - 5, back + .12, top - 3.5); }
     }
-    else if (v.key !== 'theatre' && t.y0 > .5) { // concourse behind the lower bowl
-      const next = v.tiers.at(-1);
-      strip(wall, c, back, top - t.rise, back, next.y0 + .2);
+    else if (v.key !== 'theatre' && t.y0 >= .5) { // concourse and suites behind this level
+      strip(wall, c, back, top - t.rise, back, next.y0 + .2); strip(pos, c, back, next.y0 - .05, next.d0 - next.depth / 2, next.y0 - .05);
+      for (let i = 0; i < t.suites; i++) { const y = next.y0 - .9 - (t.suites - i) * 3.3; strip(suites, c, back - .06, y + 1, back - .06, y + 2.9); }
     }
+  }
+  for (const { tier: t, chunk: c } of v.gaps || []) { // a stretch of this level without seats: a deck, open to the court
+    const front = t.d0 - t.depth / 2, back = front + t.rows * t.depth, next = v.tiers[v.tiers.indexOf(t) + 1];
+    strip(pos, c, front, t.y0, back, t.y0); strip(fronts.get(t)[0], c, front, t.y0 - 1, front, t.y0 + .9);
+    if (next) { strip(wall, c, back, t.y0, back, next.y0 + .2); strip(pos, c, back, next.y0 - .05, next.d0 - next.depth / 2, next.y0 - .05); }
   }
   const mesh = (arr, mat, to = g) => {
     const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); b.computeVertexNormals();
@@ -86,6 +92,7 @@ function stands(v, L, accent, shell) {
   mesh(pos, g.standMat); mesh(wall, g.wallMat);
   if (upper.length) mesh(upper, g.wallMat, shell);
   if (glass.length) mesh(glass, lam('#7fb0c4', { side: T.DoubleSide, emissive: '#1d3f4d' }));
+  if (suites.length) mesh(suites, lam('#d9b98a', { side: T.DoubleSide, emissive: '#5c4320' }));
   const trim = v.key === 'theatre' ? lam('#c79a4b', { side: T.DoubleSide }) : glow(accent, { side: T.DoubleSide });
   g.fronts = v.tiers.map(t => { const o = new T.Group(), [a, b] = fronts.get(t); if (a.length) mesh(a, g.wallMat, o); if (b.length) mesh(b, trim, o); o.tier = t; g.add(o); return o; });
   return g;
@@ -151,6 +158,33 @@ function canopy(g, v) {
   skin(g, [[outline(v, 1.5), top + 3], [outline(v, -5), top + 6], [outline(v, -13), top + 7.5]], white);
   skin(g, [[outline(v, -13), top + 7.5], [outline(v, -13), top + 6.7]], glow('#fffbe8', { side: T.DoubleSide }));
   outline(v, 1).forEach(([x, z], i) => { if (i % 3 === 0) box(g, .4, 4, .4, white, x, top + 1.4, z); });
+}
+/** The arena's real footprint and neighbours (buildings.js). `cut` is what the open model shows; `full` is the whole building. */
+function realSite(g, v, b, name, accent) {
+  const pts = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
+  const inside = ([x, z], p) => { let c = false; p.forEach(([a, b], i) => { const [d, e] = p.at(i - 1); if ((b > z) !== (e > z) && x < (d - a) * (z - b) / (e - b) + a) c = !c; }); return c; };
+  const solid = (p, h) => { const s = new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z))); return new T.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2); };
+  const white = lam('#f3f1f5', { side: T.DoubleSide }), rim = outline(v, 1.5), top = roofY(v), h = Math.max(b.h, top + .6);
+  let me = pts(b.p); for (let k = 0; k < 8 && rim.some(q => !inside(q, me)); k++) me = me.map(([x, z]) => [x * 1.02, z * 1.02]); // the odd one is a metre or two tight
+  g.size = Math.max(...me.map(q => Math.hypot(...q)));
+  const paving = lam('#fff'); add(g, new T.CylinderGeometry(205, 205, .6, 90), paving, 0, -.42, 0); g.ground = paving;
+  const cut = g.cut = new T.Group(), full = g.full = new T.Group(), near = g.near = new T.Group(); g.add(cut, full, near);
+  const base = []; me.forEach((a, i) => { const c = me.at(i - 1), L = Math.hypot(a[0] - c[0], a[1] - c[1]); if (L > .3) base.push([at(new T.BoxGeometry(L, 2.6, .5), 0, 1.2, 0).rotateY(-Math.atan2(a[1] - c[1], a[0] - c[0])).translate((a[0] + c[0]) / 2, 0, (a[1] + c[1]) / 2), '#ffffff']); });
+  add(cut, join(base), white); add(cut, solid(me, .1), lam('#cabfd1'), 0, -.1, 0);
+  // The whole building: walls with glass bands, and a roof round the dome
+  add(full, solid(me, h), white);
+  const bands = []; for (const [y0, y1] of [[2, 8], [h * .5, h * .5 + 3.5], [h - 7, h - 4.5]]) me.forEach((a, i) => { const c = me.at(i - 1), k = 1.004; bands.push(c[0] * k, y0, c[1] * k, a[0] * k, y0, a[1] * k, a[0] * k, y1, a[1] * k, c[0] * k, y0, c[1] * k, a[0] * k, y1, a[1] * k, c[0] * k, y1, c[1] * k); });
+  const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(bands, 3)); bg.computeVertexNormals(); add(full, bg, lam('#5f8ea2', { side: T.DoubleSide, emissive: '#16323d' }));
+  const sign = canvasTex(1024, 160, (x, w, H) => { x.fillStyle = accent; x.fillRect(0, 0, w, H); x.fillStyle = C(accent).getHSL({}).l > .55 ? '#17111a' : '#fff'; x.textAlign = 'center'; fit(x, name, w - 80, 130); x.fillText(name, w / 2, H * .8); });
+  add(full, new T.PlaneGeometry(46, 46 * 160 / 1024), glow('#fff', { map: sign }), 0, Math.max(top + 8.2, h + .4), 0, m => { m.rotation.x = -Math.PI / 2; });
+  // Name signs on the two longest walls that face different ways
+  const sides = me.map((a, i) => { const c = me.at(i - 1), L = Math.hypot(a[0] - c[0], a[1] - c[1]); let nx = (a[1] - c[1]) / L, nz = -(a[0] - c[0]) / L; const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]; if (inside([m[0] + nx, m[1] + nz], me)) { nx = -nx; nz = -nz; } return { L, nx, nz, m }; }).sort((a, b) => b.L - a.L), one = sides[0], two = sides.find(s => s.nx * one.nx + s.nz * one.nz < .5);
+  for (const s of [one, two]) if (s && s.L > 8) { const w = Math.min(34, s.L * .8); add(full, new T.PlaneGeometry(w, w * 160 / 1024), glow('#fff', { map: sign }), s.m[0] + s.nx * .9, h * .72, s.m[1] + s.nz * .9, m => { m.rotation.y = Math.atan2(s.nx, s.nz); }); }
+  const others = b.near.map(([H, ...a]) => ({ H: Math.min(H, 55), p: pts(a) }));
+  if (others.length) { const parts = others.map(o => [solid(o.p, o.H), '#e3dbe8']); add(near, join(parts), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })); }
+  const spots = []; me.forEach((a, i) => { const c = me.at(i - 1), L = Math.hypot(a[0] - c[0], a[1] - c[1]); for (let s = 6; s < L; s += 13) { const x = c[0] + (a[0] - c[0]) * s / L, z = c[1] + (a[1] - c[1]) * s / L, R = Math.hypot(x, z), q = [x * (1 + 10 / R), z * (1 + 10 / R)]; if (!inside(q, me) && !others.some(o => inside(q, o.p))) spots.push(q); } });
+  const leaf = new T.InstancedMesh(join([[at(new T.CylinderGeometry(.25, .35, 2.4, 5), 0, 1.2, 0), '#7a5a43'], [at(new T.IcosahedronGeometry(2, 1), 0, 4, 0), '#5f9a5a']]), new T.MeshLambertMaterial({ vertexColors: true }), spots.length);
+  spots.forEach(([x, z], i) => leaf.setMatrixAt(i, new T.Matrix4().compose(new T.Vector3(x, -.1, z), new T.Quaternion(), new T.Vector3(1, 1, 1).multiplyScalar(.8 + (i * 37 % 10) * .05)))); g.add(leaf);
 }
 /** What you see from outside: plaza, facade fins, entrances, name signs and trees. */
 function outside(g, v, name, accent) {
@@ -351,7 +385,7 @@ export class SeatView {
     if (L.tint) { const f = new T.DirectionalLight('#fff', .9); f.position.set(50, 40, 0); own.add(f); }
     day.add(new T.HemisphereLight('#ffffff', '#b9a9c2', 1.6)); const s1 = new T.DirectionalLight('#fff4e6', 1.6); s1.position.set(50, 90, 70); day.add(s1);
     this.built = stands(v, L, event.home, shell); sc.add(this.built);
-    BUILD[event.stage](sc, v, event, L); this.site = new T.Group(); outside(this.site, v, venueName, event.home); sc.add(this.site); if (this.site.roofSign) shell.add(this.site.roofSign);
+    BUILD[event.stage](sc, v, event, L); this.site = new T.Group(); (BUILDINGS[event.at] ? realSite(this.site, v, BUILDINGS[event.at], venueName, event.home) : outside(this.site, v, venueName, event.home)); sc.add(this.site); if (this.site.roofSign) shell.add(this.site.roofSign);
     const chair = join([[at(new T.BoxGeometry(.46, .07, .42), 0, .42, 0), '#fff'], [at(new T.BoxGeometry(.46, .5, .06), 0, .68, .24), '#ddd']]);
     const all = [...v.seats, ...(v.closedSeats || [])];
     const seats = this.seats = new T.InstancedMesh(chair, lam('#fff', { vertexColors: true }), all.length); all.forEach((s, i) => { place(seats, i, s); seats.setColorAt(i, C('#fff')); }); sc.add(seats);
@@ -376,6 +410,7 @@ export class SeatView {
   dress() {
     const m = this.look_ === 'model', L = this.L, i = this.info, sc = this.scene; if (!sc) return;
     this.own.visible = !m; this.day.visible = m; this.shell.visible = !m || this.roof; if (this.rows) this.rows.visible = m && !this.roof;
+    if (this.site.full) { this.site.full.visible = m && this.roof; this.site.cut.visible = !this.site.full.visible; this.site.near.scale.y = this.roof ? 1 : .06; this.site.visible = m; }
     this.pins.visible = m && !this.roof; if (!m) this.hoverPin.visible = false;
     // The theatre's balconies overhang: slice off whatever is above the rows being chosen from
     const slice = m && this.focus && this.v.key === 'theatre', t = this.focus?.tier;
@@ -399,14 +434,14 @@ export class SeatView {
     this.info = info; this.pins.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.pins.clear();
     for (const id of info.mine) { const x = this.v.byId.get(id), p = this.makePin('#ff5436'); p.position.set(x.x, x.y + 1, x.z); this.pins.add(p); }
     if (this.look_ === 'model') { this.dress(); this.draw(); } }
-  setRoof(on) { this.roof = on; this.dress(); this.draw(); }
+  setRoof(on) { this.roof = on; this.dress(); if (this.site?.full && this.mode === 'model' && !this.focus) this.fly_(); else this.draw(); }
   /** Where the camera belongs right now. */
   pose() {
     const o = new T.Object3D(), k = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
     if (this.mode === 'model' || !this.seat) {
       if (this.focus) return this.closeUp(k);
       const { back } = outer(this.v), c = new T.Vector3(...FLAT(this.v)), size = this.v.key === 'theatre' ? 24 : this.v.hx + back;
-      const d = size * 2.6 / Math.min(1.15, k) * this.reach, e = new T.Vector3(Math.sin(this.turn) * Math.cos(this.tilt), Math.sin(this.tilt), Math.cos(this.turn) * Math.cos(this.tilt)).multiplyScalar(d).add(c);
+      const d = (this.roof && this.site.full ? this.site.size * 2.7 : size * 2.6) / Math.min(1.15, k) * this.reach, e = new T.Vector3(Math.sin(this.turn) * Math.cos(this.tilt), Math.sin(this.tilt), Math.cos(this.turn) * Math.cos(this.tilt)).multiplyScalar(d).add(c);
       const cam = new T.PerspectiveCamera(); cam.position.copy(e); cam.lookAt(c);
       return { p: e, q: cam.quaternion, fov: 46, near: Math.max(1, d * .05), far: d * 4 + 300 };
     }
@@ -557,10 +592,11 @@ export class SeatView {
   }
   /** The seat next to s: along the row, on into the next block, or a row up or down. */
   beside(s, along, up) {
+    if (this.v.clockwise) along = -along; // seats are numbered the other way round
     const rows = s.sec.rows; if (up) { const row = rows[s.r + up]; return row ? row[Math.max(0, Math.min(row.length - 1, Math.round(s.k + (row.length - rows[s.r].length) / 2)))] : s; }
     if (rows[s.r][s.k + along]) return rows[s.r][s.k + along];
     const ring = this.v.sections.filter(x => x.tier === s.sec.tier), i = ring.indexOf(s.sec) + along, next = ring[s.sec.chunk.place === 'fan' || s.sec.chunk.place === 'floor' ? i : (i + ring.length) % ring.length];
-    return next && !next.closed ? next.rows[s.r].at(along > 0 ? 0 : -1) : s;
+    const to = next && !next.closed ? next.rows[s.r]?.at(along > 0 ? 0 : -1) : null; return to && Math.hypot(to.x - s.x, to.z - s.z) < 12 ? to : s; // not across a gap
   }
   controls() {
     const c = this.canvas, pts = new Map(); let gap = 0, moved = 0;
