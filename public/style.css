@@ -39,6 +39,8 @@ button:hover{border-color:var(--soft)}
 #v-load{position:absolute;inset:0;display:grid;place-content:center;background:#150819}
 .vtop{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);background:#210b26e0;border-radius:8px;padding:8px 14px;display:grid;pointer-events:none}
 .vtop strong{font:800 24px/1.1 "Big Shoulders Display",Impact,sans-serif}.vtop span{font-size:14px}.vtop:has(strong:empty){display:none}
+.vmode{position:absolute;left:12px;bottom:12px}.vmode .seg{background:#210b26e0;border-color:#ffffff40;color:#fff}.vmode button{background:none}.vmode [aria-pressed=true]{background:#fff;color:#210b26}
+#v-crowd{display:flex;gap:12px;align-items:center}#v-roof[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .vbtns{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}.vbtns button{background:#210b26e0;color:#fff;border-color:#ffffff40;min-width:44px}
 .vbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px max(16px,2.5vw);font-weight:600}.tip{margin-left:auto;font-weight:400;color:var(--soft);font-size:14px}
 .pick{padding:0 max(16px,2.5vw) 24px 24px;display:grid;gap:12px}
@@ -73,4 +75,4 @@ form label{font-weight:600}form input{height:48px;font-size:16px;padding:0 12px;
   .hero{grid-template-columns:minmax(0,1fr)}.hero img{order:-1;max-height:38vh}
   .work{grid-template-columns:minmax(0,1fr)}.view{position:static}.stagebox{height:min(44vh,420px)}.pick{padding:4px max(16px,2.5vw) 24px}
 }
-@media(max-width:560px){.tray{flex-direction:column;align-items:stretch;gap:8px}.pay{justify-content:space-between}.tip{display:none}.tick{grid-template-columns:minmax(0,1fr) 118px}.tick>div{padding:16px}.tick aside{padding:10px}}
+@media(max-width:560px){.vmode button{padding:0 10px}#z-reset{display:none}.tray{flex-direction:column;align-items:stretch;gap:8px}.pay{justify-content:space-between}.tip{display:none}.tick{grid-template-columns:minmax(0,1fr) 118px}.tick>div{padding:16px}.tick aside{padding:10px}}

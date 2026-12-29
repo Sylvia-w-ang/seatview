@@ -40,10 +40,10 @@ async function showEvent(e) {
   try { await refresh(); } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
   if (event !== e) return;
   try {
-    view ||= new SeatView($('view')); view.load(e, venue); view.resize(); $('v-load').hidden = true;
+    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = s => caption(s); view.load(e, venue, VENUE_NAMES[e.venue]); view.resize(); $('v-load').hidden = true;
   } catch (x) { console.error(x); view = null; $('v-load').textContent = 'This browser can’t show the 3D view. You can still choose seats.'; }
   const first = mine.length ? venue.byId.get(mine[0]) : bestSeats(venue, taken, 2, hi)?.[0] || venue.seats[0];
-  look(first); drawMap(); drawTray();
+  seen = first; view?.mark(first); caption(); drawMap(); drawTray();
 }
 async function refresh() {
   const e = event, r = await store.seats(e.id, e, venue);
@@ -51,9 +51,31 @@ async function refresh() {
   skew = r.now - Date.now(); taken = new Set(r.taken); mine = r.held; expiresAt = r.expiresAt;
 }
 function look(s) {
-  seen = s; const d = describe(venue, s);
+  seen = s; view?.go(s); caption();
+}
+const left_ = s => s.seats.reduce((n, x) => n + (!taken.has(x.i) && !mine.includes(x.id)), 0);
+/** The words over the 3D view, and the controls that fit the current mode. */
+function caption(hover) {
+  const model = !view || view.mode === 'model';
+  $('v-model').setAttribute('aria-pressed', model); $('v-seatview').setAttribute('aria-pressed', !model);
+  $('v-crowd').hidden = model; $('v-roof').hidden = !model || venue.key === 'theatre';
+  $('v-roof').setAttribute('aria-pressed', !!view?.roof); $('v-roof').textContent = view?.roof ? 'Hide roof' : 'Show roof';
+  $('v-tip').textContent = model ? 'Drag to turn, scroll or pinch to zoom' : 'Drag to look around';
+  if (model) {
+    $('v-seat').textContent = hover ? `Section ${hover.id}` : VENUE_NAMES[event.venue];
+    $('v-facts').textContent = hover ? (left_(hover) ? `${hover.tier.name}, ${money(hover.price)}, ${left_(hover)} seats left` : 'Sold out') : view?.roof ? 'Hide the roof to pick a section' : 'Pick a section to see its view';
+    return;
+  }
+  const s = seen, d = describe(venue, s);
   $('v-seat').textContent = seatText(s); $('v-facts').textContent = `${d.place}, ${d.dist} m from the ${venue.stageFront !== undefined ? 'performers' : 'centre'}, ${d.height} m up`;
-  view?.go(s);
+}
+const pick3d = s => { if (left_(s) || s.seats.some(x => mine.includes(x.id))) openSection(s); else toast(`Section ${s.id} is sold out.`); };
+function toModel() { view?.showModel(); caption(); }
+/** Give the model the current sales and this theme's colours. */
+function paintModel() {
+  if (!view) return;
+  const css = getComputedStyle(document.documentElement), c = n => css.getPropertyValue(n).trim(), dark = css.colorScheme === 'dark';
+  view.setInfo({ taken, mine: new Set(mine), max: maxPrice, bands: [0, 1, 2, 3, 4].map(b => c('--b' + b)), ...(dark ? { sold: '#4a3a50', back: '#1b0820', concrete: '#4b3a53', wall: '#5a4763', ground: '#2f1838' } : { sold: '#f1edf3', back: '#efe4f3', concrete: '#cfc5d5', wall: '#bfb3c6', ground: '#dccfe2' }) });
 }
 
 /** Change the held seats: shown at once, saved in order, put back if someone else got there first. */
@@ -79,7 +101,7 @@ const turn = p => venue.turned ? [-p[1], p[0]] : p;
 const band = s => `var(--b${s.band})`, onBand = s => s.band > 1 ? 'var(--on4)' : 'var(--on0)';
 function drawMap() {
   const keep = document.activeElement?.closest?.('#map [data-key]')?.dataset.key, left = $('map').scrollLeft;
-  $('m-back').hidden = !section;
+  $('m-back').hidden = !section; paintModel();
   if (section) drawSection(section); else drawAll();
   $('map').scrollLeft = left;
   if (keep) $('map').querySelector(`[data-key="${CSS.escape(keep)}"]`)?.focus({ preventScroll: true });
@@ -127,7 +149,7 @@ function drawSection(s) {
   $('key').innerHTML = `<span><i style="background:${band(s)};border-radius:50%"></i>Free</span><span><i style="background:var(--hot);border-radius:50%"></i>Yours</span><span><i style="border:2px solid var(--line);border-radius:50%"></i>Taken</span>`;
 }
 function openSection(s, seat) {
-  section = s; if (seen?.sec !== s || seat) look(seat || s.seats.filter(x => !taken.has(x.i)).sort((a, b) => Math.hypot(a.x - s.mid.x, a.z - s.mid.z) - Math.hypot(b.x - s.mid.x, b.z - s.mid.z))[0] || s.mid);
+  section = s; if (seen?.sec === s && !seat) look(seen); else look(seat || s.seats.filter(x => !taken.has(x.i)).sort((a, b) => Math.hypot(a.x - s.mid.x, a.z - s.mid.z) - Math.hypot(b.x - s.mid.x, b.z - s.mid.z))[0] || s.mid);
   drawMap(); const m = $('map'), p = m.querySelector('.see')?.getBoundingClientRect(), b = m.getBoundingClientRect(); if (p) m.scrollLeft += p.left - b.left - b.width / 2;
   m.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
 }
@@ -179,7 +201,7 @@ $('f-go').onclick = () => {
   if (!g) return toast(`No ${n} seats together at ${money(maxPrice)} or less.`);
   openSection(g[0].sec, g[n >> 1]); setSeats(g.map(s => s.id));
 };
-$('m-back').onclick = () => { section = null; drawMap(); $('map').querySelector(`[data-key="${seen.sec.id}"]`)?.focus({ preventScroll: true }); };
+$('m-back').onclick = () => { section = null; toModel(); drawMap(); $('map').querySelector(`[data-key="${seen.sec.id}"]`)?.focus({ preventScroll: true }); };
 $('map').onclick = e => hit(e.target);
 $('map').onkeydown = e => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); return hit(e.target); }
@@ -195,6 +217,8 @@ $('chips').onclick = e => {
   if (b.dataset.drop) return setSeats(mine.filter(x => x !== b.dataset.drop));
   const s = venue.byId.get(b.dataset.see); look(s); if (section) section = s.sec; drawMap(); drawTray();
 };
+$('v-model').onclick = toModel; $('v-seatview').onclick = () => { if (seen) look(seen); };
+$('v-roof').onclick = () => { view?.setRoof(!view.roof); caption(); };
 $('z-in').onclick = () => view?.zoom(.75); $('z-out').onclick = () => view?.zoom(1.33); $('z-reset').onclick = () => view?.reset();
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-crowd]'), k = e.target.closest('[data-kind]');

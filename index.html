@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Seatview tickets</title>
-<meta name="claude:search" content="A ticket shop for concerts and sports games with sample events. A person picks a section and seats on a map, sees a 3D view of the stage or field from that exact seat, holds seats on a timer and gets tickets with QR codes. White and aubergine with coral accents. Also: box office, seat picker, seating chart, arena, stadium and theatre seat view.">
+<meta name="claude:search" content="A ticket shop for concerts and sports games with sample events. A person turns a 3D model of the venue, picks a section on it or on a map, chooses seats, sees a 3D view of the stage or field from that exact seat, holds seats on a timer and gets tickets with QR codes. White and aubergine with coral accents. Also: box office, seat picker, seating chart, arena, stadium and theatre seat view.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="public/style.css">
@@ -29,15 +29,16 @@
 <main id="event" hidden>
   <div class="ehead"><a href="#home" class="back">All events</a><h1 id="e-title"></h1><p id="e-meta"></p></div>
   <div class="work">
-    <section class="view" aria-label="View from the seat">
-      <div class="stagebox"><canvas id="view" tabindex="0" role="img" aria-label="3D view from the seat. Arrow keys look around, plus and minus zoom."></canvas>
+    <section class="view" aria-label="3D view">
+      <div class="stagebox"><canvas id="view" tabindex="0" role="img" aria-label="3D model of the venue, and the view from your seat. Arrow keys turn it, plus and minus zoom. Sections can also be chosen on the map."></canvas>
         <p id="v-load">Building the venue…</p>
+        <div class="vmode"><div class="seg" role="group" aria-label="View"><button id="v-model" aria-pressed="true">3D model</button><button id="v-seatview" aria-pressed="false">From the seat</button></div></div>
         <div class="vtop"><strong id="v-seat"></strong><span id="v-facts"></span></div>
         <div class="vbtns"><button id="z-in" aria-label="Zoom in">+</button><button id="z-out" aria-label="Zoom out">−</button><button id="z-reset">Reset</button></div>
       </div>
-      <div class="vbar"><span>Crowd</span><div class="seg" role="group" aria-label="Crowd">
-        <button data-crowd="seated" aria-pressed="true">Seated</button><button data-crowd="standing" aria-pressed="false">Standing</button><button data-crowd="empty" aria-pressed="false">Empty</button></div>
-        <span class="tip">Drag to look around</span></div>
+      <div class="vbar"><button id="v-roof" aria-pressed="false">Show roof</button><span id="v-crowd" hidden><span>Crowd</span><div class="seg" role="group" aria-label="Crowd">
+        <button data-crowd="seated" aria-pressed="true">Seated</button><button data-crowd="standing" aria-pressed="false">Standing</button><button data-crowd="empty" aria-pressed="false">Empty</button></div></span>
+        <span class="tip" id="v-tip"></span></div>
     </section>
     <section class="pick" aria-label="Choose seats">
       <div class="find">
