@@ -6,7 +6,7 @@
 <meta name="claude:search" content="A ticket shop for concerts and sports games with sample events. A person turns a 3D model of the venue, clicks any individual seat on it, sees a 3D view of the stage or field from that exact seat, holds seats on a timer and gets tickets with QR codes. White and aubergine with coral accents. Also: box office, seat picker, seating chart, arena, stadium and theatre seat view.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="public/style.css">
+<link rel="stylesheet" href="public/style.css?v=2c32c9b4ef">
 </head>
 <body>
 <header class="top">
@@ -70,6 +70,11 @@
 </dialog>
 <div id="toast" role="status"></div>
 <script src="public/vendor/qrcode.js"></script>
-<script type="module" src="public/app.js"></script>
+<script>
+  // If a browser ever holds a half-updated copy of the site, fetch the page again (once) instead of leaving it stuck
+  addEventListener('error', e => { if (e.message && !window.started && !sessionStorage.retried) { sessionStorage.retried = 1; location.reload(); } });
+</script>
+<script type="importmap">{"imports":{"./public/app.js":"./public/app.js?v=6b845c5d70","./public/scene.js":"./public/scene.js?v=a536f70dc9","./public/store.js":"./public/store.js?v=4db680e825","./public/venues.js":"./public/venues.js?v=fd18b18c4c","./public/catalog.js":"./public/catalog.js?v=28dbe31f49"}}</script>
+<script type="module" src="public/app.js?v=6b845c5d70"></script>
 </body>
 </html>

@@ -28,6 +28,7 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | File | What it does |
 | --- | --- |
 | `server.js` | API and SQLite database: holds, orders, tickets |
+| `stamp.js` | Run `npm run stamp` after changing anything in `public/`, so browsers never mix old and new files |
 | `index.html` | The page. It is at the top level so GitHub Pages serves it |
 | `public/catalog.js` | Sample events, hold length, seats per order |
 | `public/venues.js` | Geometry of every venue. The 3D model, prices and server all use it |

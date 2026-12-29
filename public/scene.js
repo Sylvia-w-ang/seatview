@@ -459,6 +459,7 @@ export class SeatView {
   go(s) { this.mark(s); this.yaw = this.pitch = 0; this.fov = 62; this.mode = 'seat'; this.setHover(null); this.fly_(); }
   showModel() { if (this.mode === 'model') return; this.mode = 'model'; this.roof = false; this.fly_(); }
   render() {
+    this.canvas.style.touchAction = this.mode === 'model' && this.reach >= .9 ? 'pan-y' : 'none'; // swiping up or down scrolls the page, until zoomed in
     if (!this.scene || !this.w) return;
     const a = this.now = this.busy || this.pose(), c = this.cam;
     c.position.copy(a.p); c.quaternion.copy(a.q); c.fov = a.fov; c.near = a.near; c.far = a.far; c.updateProjectionMatrix();
@@ -478,7 +479,7 @@ export class SeatView {
       const to = this.reach * f;
       if (!this.focus && to < .6 && f < 1 && !this.roof) { if (!this.busy) this.onFocus?.(((e && this.under(e)) || this.seat).sec); return; }
       if (this.focus && to > 1.5) { if (!this.busy) this.onFocus?.(null); return; }
-      this.reach = Math.max(.25, Math.min(1.5, to));
+      this.reach = Math.max(.25, Math.min(this.focus ? 1.5 : 1, to));
     } else this.fov = Math.max(14, Math.min(85, this.fov * f));
     this.draw();
   }
@@ -524,6 +525,7 @@ export class SeatView {
     const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); if (!pts.size) moved = 0; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { gap = spread(); moved = 99; } });
     c.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse' && !e.buttons) pts.clear(); // a release we never heard about
       const p = pts.get(e.pointerId);
       if (!p) { if (e.pointerType === 'mouse') { const s = this.under(e); this.setHover(s); c.style.cursor = s ? 'pointer' : ''; } return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
@@ -532,9 +534,13 @@ export class SeatView {
       else { const k = this.cam.fov * Math.PI / 180 / c.clientHeight; this.look(dx * k, dy * k); }
     });
     c.addEventListener('pointerup', e => { pts.delete(e.pointerId); if (moved < 8 && !pts.size) { const s = this.under(e); if (s) this.onPick?.(s); } });
-    c.addEventListener('pointercancel', e => pts.delete(e.pointerId));
+    for (const lost of ['pointercancel', 'lostpointercapture']) c.addEventListener(lost, e => pts.delete(e.pointerId));
+    c.addEventListener('webglcontextrestored', () => setTimeout(() => { this.paint(); this.draw(); }));
     c.addEventListener('pointerleave', () => { if (!pts.size) this.setHover(null); });
-    c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .0025), e); }, { passive: false });
+    c.addEventListener('wheel', e => {
+      if (e.deltaY > 0 && !e.ctrlKey && this.mode === 'model' && !this.focus && !this.busy && this.reach >= 1) return; // fully zoomed out: let the page scroll
+      e.preventDefault(); this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .0025), e);
+    }, { passive: false });
     c.addEventListener('keydown', e => {
       const a = { ArrowLeft: [.1, 0], ArrowRight: [-.1, 0], ArrowUp: [0, .08], ArrowDown: [0, -.08] }[e.key];
       if (this.mode === 'model' && this.focus && !this.busy) { // walk from seat to seat

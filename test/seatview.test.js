@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import { createApp } from '../server.js';
 import { EVENTS, HOLD_MS } from '../public/catalog.js';
 import { buildVenue, bestSeats } from '../public/venues.js';
+import { readFileSync } from 'node:fs';
+import { stamped } from '../stamp.js';
+
+test('index.html points at the current files (if not, run: npm run stamp)', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.equal(html, stamped(html));
+});
 
 async function boot(t) {
   const clock = { t: 1e12 }, server = createApp({ dbPath: ':memory:', now: () => clock.t });

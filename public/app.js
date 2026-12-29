@@ -274,6 +274,6 @@ const boot = async d => {
   $('c-name').value = d?.name || ''; $('c-email').value = d?.email || '';
   store = await openStore();
   if (store.demo) $('demo-note').textContent = 'Sample events, teams and artists. In this preview your holds and tickets are saved only in this browser.';
-  route();
+  route(); window.started = true; sessionStorage.removeItem('retried');
 };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
