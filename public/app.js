@@ -58,7 +58,7 @@ const left_ = s => s.seats.reduce((n, x) => n + (!taken.has(x.i) && !mine.includ
 function caption(hover) {
   const model = !view || view.mode === 'model';
   $('v-model').setAttribute('aria-pressed', model); $('v-seatview').setAttribute('aria-pressed', !model);
-  $('v-crowd').hidden = model; $('v-roof').hidden = !model || venue.key === 'theatre';
+  $('v-roof').hidden = !model || venue.key === 'theatre';
   $('v-roof').setAttribute('aria-pressed', !!view?.roof); $('v-roof').textContent = view?.roof ? 'Hide roof' : 'Show roof';
   $('v-tip').textContent = model ? 'Drag to turn, scroll or pinch to zoom' : 'Drag to look around';
   if (model) {
@@ -67,7 +67,7 @@ function caption(hover) {
     return;
   }
   const s = seen, d = describe(venue, s);
-  $('v-seat').textContent = seatText(s); $('v-facts').textContent = `${d.place}, ${d.dist} m from the ${venue.stageFront !== undefined ? 'performers' : 'centre'}, ${d.height} m up`;
+  $('v-seat').textContent = seatText(s); $('v-facts').textContent = `${d.place}, ${d.dist} m from the ${venue.stageFront !== undefined ? 'stage' : 'centre'}, ${d.height} m up`;
 }
 const pick3d = s => { if (left_(s) || s.seats.some(x => mine.includes(x.id))) openSection(s); else toast(`Section ${s.id} is sold out.`); };
 function toModel() { view?.showModel(); caption(); }
@@ -221,8 +221,7 @@ $('v-model').onclick = toModel; $('v-seatview').onclick = () => { if (seen) look
 $('v-roof').onclick = () => { view?.setRoof(!view.roof); caption(); };
 $('z-in').onclick = () => view?.zoom(.75); $('z-out').onclick = () => view?.zoom(1.33); $('z-reset').onclick = () => view?.reset();
 document.addEventListener('click', e => {
-  const c = e.target.closest('[data-crowd]'), k = e.target.closest('[data-kind]');
-  if (c) { view?.setCrowd(c.dataset.crowd); document.querySelectorAll('[data-crowd]').forEach(b => b.setAttribute('aria-pressed', b === c)); }
+  const k = e.target.closest('[data-kind]');
   if (k) showHome(k.dataset.kind);
 });
 $('t-buy').onclick = () => {
