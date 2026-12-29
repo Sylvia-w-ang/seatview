@@ -181,7 +181,7 @@ function drawAll() {
   const pt = p => { const [x, y] = turn(p); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); return x.toFixed(2) + ' ' + y.toFixed(2); };
   const size = venue.key === 'arena' ? 3.4 : venue.key === 'stadium' ? 4.4 : 1.9;
   for (const s of venue.sections) {
-    const { tier: t, chunk: c } = s, a = t.d0 + t.map - .5, b = a + t.rows * t.depth, n = c.curve ? 8 : 1, p = [];
+    const { tier: t, chunk: c } = s, a = t.d0 + t.map - .5, b = a + (c.rows ?? t.rows) * t.depth, n = c.curve ? 8 : 1, p = [];
     for (let i = 0; i <= n; i++) p.push(pt(c.pos(i / n, a))); for (let i = n; i >= 0; i--) p.push(pt(c.pos(i / n, b)));
     const d = `M${p.join('L')}Z`;
     if (s.closed) { out += `<path class="shut" stroke-width=".2" d="${d}"/>`; continue; }

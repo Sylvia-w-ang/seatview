@@ -72,14 +72,19 @@ test('every arena has unique seat ids, valid prices, about the right size and se
   }
 });
 
-test('the published centre sections face centre court, and sections run clockwise', () => {
+test('what the maps show in the middle of each side is there, sections run the right way round, and seat 1 is by the lower number', () => {
   for (const e of oneEach) {
-    const v = buildVenue(e);
-    PLANS[e.at].levels.forEach(([, names, mid], i) => mid.forEach((m, k) => {
-      const s = v.sections.find(s => s.tier === v.tiers[i + 1] && s.id === (names.includes(m) ? m : names.find(n => n === m || n === String(m)))); if (!s) return; // halfway between two, or numbered past the last
-      const x = s.seats.reduce((n, q) => n + q.x, 0) / s.seats.length, z = s.seats[0].z; assert.ok(Math.abs(x) < 1.5 && (k ? z < 0 : z > 0), `${e.at} ${s.id}: ${x}`);
+    const v = buildVenue(e), plan = PLANS[e.at], main = v.tiers.slice(1).filter(t => !t.over), middle = (t, c) => c.pos(.5, t.d0 + t.rows * t.depth / 2);
+    plan.levels.forEach(([, names, mid], i) => mid.forEach((m, k) => {
+      if (m[0] === '~') return;
+      const t = main[i], [x, z] = m.endsWith('|') ? t.chunks.find(c => c.label === m.slice(0, -1)).pos(plan.ccw ? 0 : 1, t.d0) : middle(t, t.chunks.find(c => c.label === m));
+      assert.ok(k % 2 ? Math.abs(z) < 1 && (k === 1 ? x < 0 : x > 0) : Math.abs(x) < 1 && (k ? z < 0 : z > 0), `${e.at} ${m}: ${x}, ${z}`);
     }));
-    const s = v.sections.find(s => s.tier === v.tiers[1] && s.chunk.place === 'side' && s.seats[0].z > 0); assert.ok(s.rows[0][0].x > s.rows[0].at(-1).x, e.at);
+    for (const t of main) { // once round, in order, each beside the next
+      let sum = 0; t.chunks.forEach((c, i) => { const a = middle(t, c), b = middle(t, t.chunks[(i + 1) % t.chunks.length]); let w = Math.atan2(b[1], b[0]) - Math.atan2(a[1], a[0]); while (w > Math.PI) w -= 2 * Math.PI; while (w < -Math.PI) w += 2 * Math.PI; sum += w; });
+      if (t.chunks.length > 4) assert.ok(Math.abs(sum - (plan.ccw ? -1 : 1) * 2 * Math.PI) < .01, `${e.at} ${t.name}: ${sum}`);
+      t.chunks.forEach((c, i) => { const s = v.sections.find(s => s.chunk === c), before = t.chunks[i - 1]; if (!s || !before) return; const [x, z] = middle(t, before), far = q => Math.hypot(q.x - x, q.z - z), row = s.rows[s.rows.length >> 1]; assert.ok(far(row[0]) < far(row.at(-1)), `${e.at} ${s.id}`); });
+    }
   }
 });
 

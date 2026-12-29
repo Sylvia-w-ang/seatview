@@ -36,8 +36,8 @@ const demo = {
     return { held: seats, expiresAt: seats.length ? expiresAt : null, now: Date.now() };
   },
   async buy(id, who, event, venue) {
-    const s = read(), h = live(s, id);
-    if (!h) throw Object.assign(new Error('Your hold ran out. Pick your seats again.'), { status: 409 });
+    const s = read(), h = live(s, id); if (h) h.seats = h.seats.filter(x => venue.byId.has(x)); // a seat renumbered since
+    if (!h?.seats.length) throw Object.assign(new Error('Your hold ran out. Pick your seats again.'), { status: 409 });
     const tickets = h.seats.map(seat => ({ seat, price: venue.byId.get(seat).sec.price, code: code(12) }));
     const o = { id: code(5), eventId: id, name: who.name, email: who.email, total: tickets.reduce((n, t) => n + t.price, 0), createdAt: Date.now(), tickets };
     s.orders.unshift(o); delete s.holds[id]; write(s); return o;

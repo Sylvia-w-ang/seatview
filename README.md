@@ -62,13 +62,15 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 **No double selling.** Each held or sold seat is a row keyed on (event, seat), so the database refuses a second one.
 Holds last 8 minutes from the first seat. Prices are always worked out on the server.
 
-**Arenas.** `plans.js` holds each arena's levels, section numbers, row counts and centre-court sections, taken from published seating guides
-(mainly RateYourSeats, TickPick, TicketIQ and FromThisSeat). Its `est` notes list what those guides don't say and had to be estimated.
-`venues.js` builds the bowl from that, and fits only seat width, aisle width and how far the bowl stands back to the arena's capacity.
+**Arenas.** `plans.js` holds each arena's sections: their names, order, gaps, floor seats and what faces centre court. They were checked by eye against
+the arena maps on [Seat Seven](https://seatseven.io/) in December 2026, which are a guide and not official plans; none of its files or drawings are used here.
+Row counts and labels come from published seating guides (mainly RateYourSeats, TickPick, TicketIQ and FromThisSeat).
+**Seats per row are an estimate**, because neither source has them, so seat numbers run from 1 beside the lower-numbered section but may not reach the real last number.
+The `est` notes list what else had to be estimated. `venues.js` builds the bowl from that, and fits only seat width, aisle width and how far the bowl stands back to the arena's capacity.
 Each bowl lands within 8% of the real capacity. Outside, the podium of each arena is its real footprint from OpenStreetMap, with heights where recorded.
 The hall above it, the materials, roofs, courts and scoreboards are an artist's impression (`looks.js`), not a survey, and carry no team logos.
-Not modelled: exact rake and sightlines, sections with fewer rows than their level, suites as seats, Miami's 400 level, Madison Square Garden's Chase Bridges,
-and the Intuit Dome's Wall as a single block. Exact copies need each arena's own drawings.
+Not modelled: exact rake and sightlines, how rows vary from section to section, suites as seats, Madison Square Garden's Chase Bridges, Utah's newest sections
+above 103 to 106, and the steepness of the Intuit Dome's Wall. Exact copies need each arena's own drawings.
 Changing an arena's rows changes its seat ids, so don't do that once real tickets are sold.
 The layouts for concerts, soccer, hockey and a theatre are still in `venues.js` and `scene.js`, unused for now.
 
