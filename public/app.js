@@ -88,6 +88,7 @@ function look(s) {
 }
 /** The words over the 3D view, and the controls that fit the current mode. */
 function caption(seat) {
+  if (!seen) return; // still loading
   const model = !view || view.mode === 'model'; seated(!model);
   $('v-model').setAttribute('aria-pressed', model); $('v-seatview').setAttribute('aria-pressed', !model);
   $('v-roof').hidden = !model || !!view?.focus || venue.key === 'theatre';
