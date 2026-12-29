@@ -1,7 +1,6 @@
 // Where tickets live. With the server running, everything goes through its API.
 // Without one (a static preview), the same calls work on this browser's own storage.
 import { EVENTS, HOLD_MS, MAX_SEATS } from './catalog.js';
-import { presold } from './venues.js';
 
 const call = async (method, path, body) => {
   let r;
@@ -28,7 +27,7 @@ const demo = {
   demo: true,
   async seats(id, event, venue) {
     const s = read(), h = live(s, id), own = s.orders.filter(o => o.eventId === id).flatMap(o => o.tickets.map(t => venue.byId.get(t.seat)?.i)).filter(i => i !== undefined);
-    return { taken: [...presold(event, venue), ...own], held: h ? h.seats.filter(x => venue.byId.has(x)) : [], expiresAt: h?.expiresAt ?? null, now: Date.now() };
+    return { taken: own, held: h ? h.seats.filter(x => venue.byId.has(x)) : [], expiresAt: h?.expiresAt ?? null, now: Date.now() };
   },
   async hold(id, seats) {
     if (seats.length > MAX_SEATS) throw new Error(`You can hold up to ${MAX_SEATS} seats.`);

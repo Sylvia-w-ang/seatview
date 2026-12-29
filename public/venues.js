@@ -109,22 +109,6 @@ export function buildVenue(event) {
   return v;
 }
 
-/** Repeatable "already sold" seats for the sample events, in realistic little groups. Returns seat indexes. */
-export function presold(event, v) {
-  let h = 2166136261;
-  for (const ch of event.id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  const rnd = () => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  const out = [];
-  for (const s of v.open) {
-    const p = Math.min(.97, event.fill * (.65 + rnd() * .7));
-    for (const row of s.rows) for (let i = 0; i < row.length;) {
-      const n = 1 + Math.floor(rnd() * 5), sold = rnd() < p;
-      for (let j = 0; j < n && i < row.length; j++, i++) if (sold) out.push(row[i].i);
-    }
-  }
-  return out;
-}
-
 // The front row is not the best view: a game reads better from a little height, and right under a stage you look up at its edge.
 const tooClose = (v, s) => v.stageFront === undefined ? 3 * Math.max(0, (v.front === 'Court' ? 1 : 6) - s.y)
   : 2 * Math.max(0, { theatre: 12, arena: 13, stadium: 22 }[v.key] - Math.hypot(s.x - v.focal[0], s.z - v.focal[2]));

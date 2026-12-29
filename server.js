@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { EVENTS, HOLD_MS, MAX_SEATS } from './public/catalog.js';
-import { buildVenue, presold } from './public/venues.js';
+import { buildVenue } from './public/venues.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url)), PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8' };
@@ -30,14 +30,9 @@ export function createApp({ dbPath = 'seatview.db', now = Date.now } = {}) {
 
   tx(() => {
     const has = db.prepare('SELECT 1 FROM events WHERE id = ?'), addEvent = db.prepare('INSERT INTO events VALUES (?, ?)');
-    const addOrder = db.prepare('INSERT INTO orders VALUES (?, ?, NULL, ?, ?, 0, ?)');
-    const addSeat = db.prepare('INSERT INTO seats (event_id, seat_id, order_id) VALUES (?, ?, ?)');
-    for (const e of EVENTS) if (!has.get(e.id)) {
-      addEvent.run(e.id, JSON.stringify(e));
-      addOrder.run('sample-' + e.id, e.id, 'Sample sales', '', now());
-      const v = buildVenue(e);
-      for (const i of presold(e, v)) addSeat.run(e.id, v.seats[i].id, 'sample-' + e.id);
-    }
+    for (const e of EVENTS) if (!has.get(e.id)) addEvent.run(e.id, JSON.stringify(e));
+    // Databases made by earlier versions hold made-up sales: free those seats.
+    db.exec("DELETE FROM seats WHERE order_id LIKE 'sample-%'; DELETE FROM orders WHERE id LIKE 'sample-%';");
   });
 
   const q = {

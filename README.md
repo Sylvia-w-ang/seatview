@@ -46,5 +46,4 @@ Changing a venue's rows or sections changes its seat ids, so don't do that once 
 - **Payment.** `buy()` in `server.js` marks where to charge. No payment is taken today.
 - **Accounts and email.** Orders belong to the browser that bought them (a cookie), and nothing is emailed.
 - **Admin and door scanning.** There are no screens for adding events, refunds, or checking the QR codes at the gate.
-- **Sample sales.** Each event starts with made-up sold seats; remove the `presold` loop in `server.js`.
 - **Real venues.** The rooms are plausible inventions. A real one needs its measured seating plan.

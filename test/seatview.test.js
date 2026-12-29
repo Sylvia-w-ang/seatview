@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server.js';
 import { EVENTS, HOLD_MS } from '../public/catalog.js';
-import { buildVenue, presold, bestSeats } from '../public/venues.js';
+import { buildVenue, bestSeats } from '../public/venues.js';
 
 async function boot(t) {
   const clock = { t: 1e12 }, server = createApp({ dbPath: ':memory:', now: () => clock.t });
@@ -19,8 +19,7 @@ async function boot(t) {
   };
   return { clock, visitor, base };
 }
-const ev = EVENTS[0], venue = buildVenue(ev), sold = new Set(presold(ev, venue));
-const free = venue.seats.filter(s => !sold.has(s.i)).map(s => s.id);
+const ev = EVENTS[0], venue = buildVenue(ev), free = venue.seats.map(s => s.id);
 const H = `/api/events/${ev.id}/hold`, O = `/api/events/${ev.id}/orders`, S = `/api/events/${ev.id}/seats`;
 const who = { name: 'Ada', email: 'ada@example.com' };
 
@@ -41,10 +40,16 @@ test('every event has unique seat ids, valid prices and seats that do not overla
 });
 
 test('best seats are adjacent, free and within budget', () => {
+  const sold = new Set(venue.seats.filter(s => s.i % 7 < 2).map(s => s.i)); // leaves runs of five
   const g = bestSeats(venue, sold, 4, 120);
   assert.equal(g.length, 4);
   g.forEach((s, i) => { assert.ok(!sold.has(s.i) && s.sec.price <= 120); if (i) assert.equal(s.k, g[i - 1].k + 1); });
   assert.equal(bestSeats(venue, sold, 2, 1), null);
+});
+
+test('every seat starts free', async t => {
+  const { visitor } = await boot(t), a = visitor();
+  for (const e of EVENTS) assert.deepEqual((await a('GET', `/api/events/${e.id}/seats`)).body.taken, [], e.id);
 });
 
 test('a held seat cannot be taken by someone else, and a clash changes nothing', async t => {
@@ -54,7 +59,6 @@ test('a held seat cannot be taken by someone else, and a clash changes nothing',
   const clash = await b('PUT', H, { seats: [free[1], free[0]] });
   assert.equal(clash.status, 409); assert.deepEqual(clash.body.lost, [free[0]]);
   assert.deepEqual((await b('GET', S)).body.held, [free[1]]);
-  assert.equal((await b('PUT', H, { seats: [venue.seats[[...sold][0]].id] })).status, 409);
 });
 
 test('many people racing for one seat: exactly one gets it', async t => {
