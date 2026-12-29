@@ -42,6 +42,16 @@ button:hover{border-color:var(--soft)}
 .vbtns{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}.vbtns button{background:#210b26e0;color:#fff;border-color:#ffffff40;min-width:44px}
 .vbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px max(16px,2.5vw);font-weight:600}.tip{margin-left:auto;font-weight:400;color:var(--soft);font-size:14px}
 #m-back{position:absolute;right:12px;top:12px;background:#fff;color:#210b26;border-color:#fff}
+#veil{position:absolute;inset:0;background:#0a030d;opacity:0;pointer-events:none}
+/* Sitting in a seat fills the window */
+#i-exit,#i-bar{display:none}
+.seated{overflow:hidden}.seated .stagebox{position:fixed;inset:0;height:100vh;height:100dvh;z-index:8}
+.seated .vmode,.seated #m-back{display:none}
+.seated #view{outline:0}.seated .vtop{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));max-width:calc(100% - 160px)}
+.seated #i-exit{display:block;position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));background:#fff;color:#210b26;border-color:#fff}
+.seated #i-bar{display:flex;flex-wrap:wrap;gap:8px;position:absolute;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));max-width:calc(100% - 24px)}
+#i-bar button:not(.hot){background:#210b26e0;color:#fff;border-color:#ffffff40}#i-bar [aria-pressed=true]{background:#fff!important;color:#210b26!important}
+.seated .vbtns{bottom:max(12px,env(safe-area-inset-bottom))}
 .pick{padding:0 max(16px,2.5vw) 24px;display:grid;gap:12px}
 .find{display:flex;flex-wrap:wrap;gap:12px;align-items:end;background:var(--wash);border-radius:10px;padding:12px}
 .find label{display:grid;gap:4px;font-size:14px;font-weight:600}.find select{height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
@@ -74,4 +84,4 @@ form label{font-weight:600}form input{height:48px;font-size:16px;padding:0 12px;
   .hero{grid-template-columns:minmax(0,1fr)}.hero img{order:-1;max-height:38vh}
   .stagebox{height:clamp(340px,54vh,560px)}
 }
-@media(max-width:560px){.vtop{max-width:calc(100% - 158px);padding:8px 12px}.vmode button{padding:0 10px}#z-reset{display:none}.tray{flex-direction:column;align-items:stretch;gap:8px}.pay{justify-content:space-between}.tip{display:none}.tick{grid-template-columns:minmax(0,1fr) 118px}.tick>div{padding:16px}.tick aside{padding:10px}}
+@media(max-width:560px){.seated .vbtns{display:none}.seated .vtop strong{font-size:19px}.vtop{max-width:calc(100% - 158px);padding:8px 12px}.vmode button{padding:0 10px}#z-reset{display:none}.tray{flex-direction:column;align-items:stretch;gap:8px}.pay{justify-content:space-between}.tip{display:none}.tick{grid-template-columns:minmax(0,1fr) 118px}.tick>div{padding:16px}.tick aside{padding:10px}}

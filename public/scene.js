@@ -284,7 +284,7 @@ function beams(g, list, opacity) {
   for (const [color, a, b, r] of list) {
     const A = new T.Vector3(...a), B = new T.Vector3(...b), len = A.distanceTo(B), geo = new T.CylinderGeometry(.12, r, len, 20, 1, true);
     add(g, geo, glow(color, { transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, 0, 0, m => {
-      m.position.copy(A).lerp(B, .5); m.quaternion.setFromUnitVectors(UP, A.clone().sub(B).normalize()); });
+      m.position.copy(A).lerp(B, .5); m.quaternion.setFromUnitVectors(UP, A.clone().sub(B).normalize()); m.beam = { A, B, len, opacity }; });
     add(g, new T.SphereGeometry(.22, 8, 6), glow(C(color).lerp(C('#fff'), .6)), ...a);
   }
 }
@@ -329,7 +329,7 @@ export class SeatView {
     this.canvas = canvas;
     this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.cam = new T.PerspectiveCamera(62, 1, .08, 500);
-    this.mode = this.look_ = 'model'; this.roof = false; this.info = null; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
+    this.mode = this.look_ = 'model'; this.roof = false; this.info = null; this.aim = { x: 0, y: 0 }; this.lean = { x: 0, y: 0 }; this.tilted = { yaw: 0, pitch: 0 }; this.intro = 0; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.ray = new T.Raycaster(); this.home();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(canvas.parentElement);
     this.controls();
@@ -409,8 +409,9 @@ export class SeatView {
     }
     const s = this.seat, fwd = .05, [fx, fy, fz] = this.v.focal;
     o.position.set(s.x - Math.sin(s.yaw) * fwd, s.y + 1.2, s.z - Math.cos(s.yaw) * fwd);
+    const pitch = this.pitch + this.tilted.pitch - this.lean.y * .5 + this.intro * .16, yaw = this.yaw + this.tilted.yaw - this.lean.x * 1.1 + this.intro * .6;
     const dx = fx - o.position.x, dy = fy - o.position.y, dz = fz - o.position.z;
-    o.rotation.set(Math.max(-1.4, Math.min(1.2, Math.atan2(dy, Math.hypot(dx, dz)) + this.pitch)), Math.atan2(-dx, -dz) + this.yaw, 0, 'YXZ');
+    o.rotation.set(Math.max(-1.4, Math.min(1.2, Math.atan2(dy, Math.hypot(dx, dz)) + pitch)), Math.atan2(-dx, -dz) + yaw, 0, 'YXZ');
     return { p: o.position, q: o.quaternion, fov: this.fov, near: .08, far: 500 };
   }
   /** In front of and above the focused section, square to its rows. */
@@ -440,27 +441,65 @@ export class SeatView {
   }
   /** Fly from the current view to where pose() now says to be. */
   fly_() {
-    cancelAnimationFrame(this.fly); this.busy = null;
+    cancelAnimationFrame(this.fly); this.busy = null; this.onVeil?.(0);
+    const sit = this.mode === 'seat' && this.look_ === 'model' && this.now && !this.calm.matches; this.intro = sit ? 1 : 0;
     const to = this.pose(), from = this.now, change = this.look_ !== this.mode, arrive = () => { if (this.look_ !== this.mode) { this.look_ = this.mode; this.dress(); } };
-    if (!from || this.calm.matches) { arrive(); return this.draw(); }
-    const t0 = performance.now(), ms = change ? 1500 : 800, lift = change ? 0 : Math.min(6, from.p.distanceTo(to.p) * .12), when = this.mode === 'seat' ? .72 : .2;
+    if (!from || this.calm.matches) { arrive(); this.draw(); return this.live(); }
+    const t0 = performance.now(), ms = sit ? 2400 : change ? 1300 : 800, lift = change ? 0 : Math.min(6, from.p.distanceTo(to.p) * .12), when = this.mode === 'seat' ? .72 : .2;
     const step = now => {
       const t = Math.min(1, (now - t0) / ms), k = t * t * (3 - 2 * t);
       if (t >= when) arrive();
       this.busy = t < 1 ? { p: from.p.clone().lerp(to.p, k), q: from.q.clone().slerp(to.q, k), fov: from.fov + (to.fov - from.fov) * k, near: Math.min(from.near, to.near), far: 1200 } : null;
       if (this.busy) this.busy.p.y += Math.sin(Math.PI * k) * lift;
-      this.render(); if (t < 1) this.fly = requestAnimationFrame(step);
+      if (change) this.onVeil?.(Math.max(0, 1 - Math.abs(t - when) / .17)); // the lights dim while day turns to night
+      this.render(); if (t < 1) this.fly = requestAnimationFrame(step); else this.live();
     };
     this.fly = requestAnimationFrame(step);
+  }
+  /** While someone sits in a seat: turn towards the action, follow the mouse gently, and let the stage lights move. */
+  live() {
+    cancelAnimationFrame(this.alive); if (this.calm.matches) return;
+    const beams = [], concert = this.v.stageFront !== undefined && this.v.key !== 'theatre'; this.scene.traverse(o => { if (o.beam) beams.push(o); });
+    const t0 = performance.now(), end = new T.Vector3(), dir = new T.Vector3(); let last = t0;
+    const step = now => {
+      if (this.mode !== 'seat' || !this.scene || this.busy) return;
+      const dt = Math.min(.1, (now - last) / 1000), s = (now - t0) / 1000, f = 1 - Math.exp(-dt * 4), k = Math.min(1, s / 2.2); last = now;
+      if (this.intro) this.intro = k < 1 ? 1 - k * k * (3 - 2 * k) : 0;
+      this.lean.x += (this.aim.x - this.lean.x) * f; this.lean.y += (this.aim.y - this.lean.y) * f;
+      beams.forEach((m, i) => {
+        const { A, B, len, opacity } = m.beam, w = Math.min(1, s / 2);
+        if (concert) { end.set(B.x + Math.sin(s * .5 + i * 1.3) * 3 * w, B.y, B.z + Math.sin(s * .7 + i * .9) * 5 * w); dir.copy(end).sub(A).normalize(); m.position.copy(A).addScaledVector(dir, len / 2); m.quaternion.setFromUnitVectors(UP, dir.negate()); }
+        m.material.opacity = opacity * (1 + (concert ? .5 : .15) * Math.sin(s * 1.1 + i * 2) * w);
+      });
+      this.render(); this.alive = requestAnimationFrame(step);
+    };
+    this.alive = requestAnimationFrame(step);
+  }
+  /** Look around by moving the phone itself. Resolves to whether that works here; call it from a tap. */
+  async followPhone(on) {
+    if (this.onTilt) removeEventListener('deviceorientation', this.onTilt); this.onTilt = null; this.tilted = { yaw: 0, pitch: 0 };
+    if (!on) return false;
+    const D = window.DeviceOrientationEvent; if (!D) return false;
+    if (D.requestPermission && await D.requestPermission().catch(() => 'denied') !== 'granted') return false;
+    return new Promise(done => {
+      let first = null; const rad = Math.PI / 180, q = new T.Quaternion(), e = new T.Euler(), z = new T.Vector3(0, 0, 1), flat = new T.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), f = new T.Vector3();
+      this.onTilt = o => {
+        if (o.beta === null || o.alpha === null) return;
+        q.setFromEuler(e.set(o.beta * rad, o.alpha * rad, -o.gamma * rad, 'YXZ')).multiply(flat).multiply(new T.Quaternion().setFromAxisAngle(z, -(screen.orientation?.angle || 0) * rad));
+        f.set(0, 0, -1).applyQuaternion(q); const yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(Math.max(-1, Math.min(1, f.y)));
+        first ||= { yaw, pitch }; this.tilted = { yaw: yaw - first.yaw, pitch: pitch - first.pitch }; if (this.calm.matches) this.draw(); done(true);
+      };
+      addEventListener('deviceorientation', this.onTilt); setTimeout(() => done(false), 1200);
+    });
   }
   /** Remember a seat as the one to look from. */
   mark(s) { this.seat = s; }
   /** Fly to a seat and face the action. */
-  go(s) { this.mark(s); this.yaw = this.pitch = 0; this.fov = 62; this.mode = 'seat'; this.setHover(null); this.fly_(); }
+  go(s) { this.mark(s); this.yaw = this.pitch = 0; this.aim = { x: 0, y: 0 }; this.lean = { x: 0, y: 0 }; this.fov = 62; this.mode = 'seat'; this.setHover(null); this.fly_(); }
   showModel() { if (this.mode === 'model') return; this.mode = 'model'; this.roof = false; this.fly_(); }
   render() {
     this.canvas.style.touchAction = this.mode === 'model' && this.reach >= .9 ? 'pan-y' : 'none'; // swiping up or down scrolls the page, until zoomed in
-    if (!this.scene || !this.w) return;
+    if (!this.scene || !this.w || !this.canvas.clientWidth) return; // nothing to draw while its page is hidden
     const a = this.now = this.busy || this.pose(), c = this.cam;
     c.position.copy(a.p); c.quaternion.copy(a.q); c.fov = a.fov; c.near = a.near; c.far = a.far; c.updateProjectionMatrix();
     for (const p of [...this.pins.children, this.hoverPin]) p.scale.setScalar(Math.max(.18, c.position.distanceTo(p.position) * .0085)); // the same size on screen at any distance
@@ -527,6 +566,7 @@ export class SeatView {
     c.addEventListener('pointermove', e => {
       if (e.pointerType === 'mouse' && !e.buttons) pts.clear(); // a release we never heard about
       const p = pts.get(e.pointerId);
+      if (!p && this.mode === 'seat') { if (e.pointerType === 'mouse' && !this.busy) { const b = c.getBoundingClientRect(); this.aim = { x: (e.clientX - b.left) / b.width - .5, y: (e.clientY - b.top) / b.height - .5 }; } return; }
       if (!p) { if (e.pointerType === 'mouse') { const s = this.under(e); this.setHover(s); c.style.cursor = s ? 'pointer' : ''; } return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
       if (moved < 8) return;

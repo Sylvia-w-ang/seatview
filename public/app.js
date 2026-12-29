@@ -40,7 +40,7 @@ async function showEvent(e) {
   try { await refresh(); } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
   if (event !== e) return;
   try {
-    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.onFocus = moveTo; view.load(e, venue, VENUE_NAMES[e.venue]); view.resize(); $('v-load').hidden = true;
+    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.onFocus = moveTo; view.onVeil = o => { $('veil').style.opacity = o; }; view.load(e, venue, VENUE_NAMES[e.venue]); view.resize(); $('v-load').hidden = true;
   } catch (x) { console.error(x); view = null; $('v-load').textContent = 'This browser can’t show the 3D view. You can still choose seats.'; }
   const first = mine.length ? venue.byId.get(mine[0]) : bestSeats(venue, taken, 2, hi)?.[0] || venue.seats[0];
   seen = first; view?.mark(first); caption(); drawMap(); drawTray();
@@ -55,7 +55,7 @@ function look(s) {
 }
 /** The words over the 3D view, and the controls that fit the current mode. */
 function caption(seat) {
-  const model = !view || view.mode === 'model';
+  const model = !view || view.mode === 'model'; seated(!model);
   $('v-model').setAttribute('aria-pressed', model); $('v-seatview').setAttribute('aria-pressed', !model);
   $('v-roof').hidden = !model || !!view?.focus || venue.key === 'theatre';
   $('v-roof').setAttribute('aria-pressed', !!view?.roof); $('v-roof').textContent = view?.roof ? 'Hide roof' : 'Show roof';
@@ -72,15 +72,31 @@ function caption(seat) {
   const s = seen, d = describe(venue, s);
   $('v-seat').textContent = seatText(s); $('v-facts').textContent = `${d.place}, ${d.dist} m from the ${venue.stageFront !== undefined ? 'stage' : 'centre'}, ${d.height} m up`;
 }
-/** A seat clicked on the model is picked at once; the camera then moves in so its neighbours are easy to click too. */
+/** A seat clicked on the model is picked at once, and you are taken to sit in it. Coming back, the camera is close to its neighbours. */
 function pick3d(seat) {
   if (taken.has(seat.i)) { if (section !== seat.sec) moveTo(seat.sec); return toast('That seat is taken. Pick one near it.'); }
   const adding = !mine.includes(seat.id); toggle(seat);
-  if (adding && mine.includes(seat.id)) moveTo(seat.sec);
+  if (adding && mine.includes(seat.id)) openSection(seat.sec, seat);
 }
 /** Move the model's camera in on a block of seats, or back out to the whole venue with null. */
 function moveTo(sec) { section = sec; view.mode = 'model'; view.focusOn(sec); caption(); drawMap(); }
 function toModel() { view?.showModel(); caption(); }
+/** Fill the window while in a seat, and give the page back afterwards. The browser's Back button leaves the seat too. */
+let sitting = false;
+function seated(on) {
+  if (on) {
+    const own = mine.includes(seen.id), gone = !own && taken.has(seen.i);
+    $('i-buy').hidden = !mine.length; $('i-buy').textContent = `Checkout ${money(total())}`;
+    $('i-seat').hidden = gone; $('i-seat').textContent = own ? 'Give up this seat' : `Pick this seat, ${money(seen.sec.price)}`;
+  }
+  if (on === sitting) return; sitting = on;
+  document.documentElement.classList.toggle('seated', on);
+  for (const x of document.querySelectorAll('.top, .ehead, .vbar, .pick, .tray')) x.inert = on;
+  if (on) { try { if (!history.state?.seat) history.pushState({ seat: true }, ''); } catch { /* sandboxed page */ } $('i-tilt').hidden = !(matchMedia('(pointer: coarse)').matches && window.DeviceOrientationEvent); }
+  else { view?.followPhone(false); $('i-tilt').setAttribute('aria-pressed', false); }
+  $('view').focus({ preventScroll: true });
+}
+const leaveSeat = () => { if (history.state?.seat) history.back(); else toModel(); };
 /** Give the model the current sales and this theme's colours. */
 function paintModel() {
   if (!view) return;
@@ -97,7 +113,7 @@ function setSeats(next) {
     try { const r = await store.hold(e.id, next); if (event === e) { skew = r.now - Date.now(); expiresAt = r.expiresAt; } } catch (x) { err = x; }
     saving--;
     if (event !== e) return;
-    if (err) { toast(err.message); if (!saving) { await refresh().catch(() => {}); drawMap(); } }
+    if (err) { toast(err.message); if (!saving) { await refresh().catch(() => {}); drawMap(); if (sitting && !mine.includes(seen.id)) leaveSeat(); } }
     drawTray(); caption();
   });
 }
@@ -211,6 +227,7 @@ function route() {
   const id = location.hash.slice(1), e = store.events.find(x => x.id === id), page = e ? 'event' : id === 'tickets' ? 'tickets' : 'home';
   for (const p of ['home', 'event', 'tickets']) $(p).hidden = p !== page;
   if ($('checkout').open) $('checkout').close();
+  if (sitting) { view.mode = 'model'; seated(false); }
   if (page !== 'event') event = null;
   scrollTo(0, 0); document.title = e ? `${e.title}, Seatview tickets` : 'Seatview tickets';
   if (e) showEvent(e); else if (page === 'tickets') showTickets(); else showHome();
@@ -239,6 +256,13 @@ $('chips').onclick = e => {
   if (b.dataset.drop) { setSeats(mine.filter(x => x !== b.dataset.drop)); return caption(); }
   const s = venue.byId.get(b.dataset.see); section = s.sec; seen = s; view?.focusOn(s.sec); look(s); drawMap(); drawTray();
 };
+$('i-exit').onclick = leaveSeat; $('i-buy').onclick = () => $('t-buy').click(); $('i-seat').onclick = () => { const own = mine.includes(seen.id); toggle(seen); if (own) leaveSeat(); };
+$('i-tilt').onclick = async () => {
+  const b = $('i-tilt'), on = b.getAttribute('aria-pressed') !== 'true', ok = await view.followPhone(on);
+  b.setAttribute('aria-pressed', ok); if (on && !ok) toast('Motion isn’t available on this device. Drag to look around instead.');
+};
+addEventListener('popstate', () => { if (sitting && event) toModel(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && sitting && !$('checkout').open) { e.preventDefault(); leaveSeat(); } });
 $('v-model').onclick = toModel; $('v-seatview').onclick = () => { if (seen) look(seen); };
 $('v-roof').onclick = () => { view?.setRoof(!view.roof); caption(); };
 $('z-in').onclick = () => view?.zoom(.75); $('z-out').onclick = () => view?.zoom(1.33); $('z-reset').onclick = () => view?.reset();

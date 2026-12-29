@@ -6,7 +6,7 @@
 <meta name="claude:search" content="A ticket shop for concerts and sports games with sample events. A person turns a 3D model of the venue, clicks any individual seat on it, sees a 3D view of the stage or field from that exact seat, holds seats on a timer and gets tickets with QR codes. White and aubergine with coral accents. Also: box office, seat picker, seating chart, arena, stadium and theatre seat view.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="public/style.css?v=2c32c9b4ef">
+<link rel="stylesheet" href="public/style.css?v=2f8398aba7">
 </head>
 <body>
 <header class="top">
@@ -34,6 +34,9 @@
         <p id="v-load">Building the venue…</p>
         <div class="vmode"><div class="seg" role="group" aria-label="View"><button id="v-model" aria-pressed="true">3D model</button><button id="v-seatview" aria-pressed="false">From the seat</button></div></div>
         <div class="vtop" aria-live="polite"><strong id="v-seat"></strong><span id="v-facts"></span></div>
+        <div id="veil"></div>
+        <button id="i-exit">Back to seats</button>
+        <div id="i-bar"><button id="i-buy" class="hot"></button><button id="i-seat"></button><button id="i-tilt" aria-pressed="false" hidden>Look by moving phone</button></div>
         <button id="m-back" hidden>Whole venue</button>
         <div class="vbtns"><button id="z-in" aria-label="Zoom in">+</button><button id="z-out" aria-label="Zoom out">−</button><button id="z-reset">Reset</button></div>
       </div>
@@ -74,7 +77,7 @@
   // If a browser ever holds a half-updated copy of the site, fetch the page again (once) instead of leaving it stuck
   addEventListener('error', e => { if (e.message && !window.started && !sessionStorage.retried) { sessionStorage.retried = 1; location.reload(); } });
 </script>
-<script type="importmap">{"imports":{"./public/app.js":"./public/app.js?v=6b845c5d70","./public/scene.js":"./public/scene.js?v=a536f70dc9","./public/store.js":"./public/store.js?v=4db680e825","./public/venues.js":"./public/venues.js?v=fd18b18c4c","./public/catalog.js":"./public/catalog.js?v=28dbe31f49"}}</script>
-<script type="module" src="public/app.js?v=6b845c5d70"></script>
+<script type="importmap">{"imports":{"./public/app.js":"./public/app.js?v=baa7ec2068","./public/scene.js":"./public/scene.js?v=f19e65369b","./public/store.js":"./public/store.js?v=4db680e825","./public/venues.js":"./public/venues.js?v=fd18b18c4c","./public/catalog.js":"./public/catalog.js?v=28dbe31f49"}}</script>
+<script type="module" src="public/app.js?v=baa7ec2068"></script>
 </body>
 </html>
