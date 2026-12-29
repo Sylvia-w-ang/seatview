@@ -32,9 +32,7 @@ button:hover{border-color:var(--soft)}
 .ev p{display:flex;justify-content:space-between;gap:12px;color:var(--soft)}.ev b{color:var(--ink);white-space:nowrap}
 
 .ehead{padding:14px max(16px,2.5vw) 16px;display:grid;gap:2px}.back{font-weight:600;font-size:15px;justify-self:start;padding:4px 0}.ehead p{color:var(--soft)}
-.work{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
-.view{position:sticky;top:0}
-.stagebox{position:relative;height:min(64vh,620px);background:#150819;overflow:hidden;color:#fff}
+.stagebox{position:relative;height:clamp(380px,62vh,760px);background:#150819;overflow:hidden;color:#fff}
 #view{width:100%;height:100%;display:block;touch-action:none;cursor:grab}#view:active{cursor:grabbing}#view:focus-visible{outline-offset:-3px}
 #v-load{position:absolute;inset:0;display:grid;place-content:center;background:#150819}
 .vtop{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);background:#210b26e0;border-radius:8px;padding:8px 14px;display:grid;pointer-events:none}
@@ -43,7 +41,8 @@ button:hover{border-color:var(--soft)}
 #v-roof[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .vbtns{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}.vbtns button{background:#210b26e0;color:#fff;border-color:#ffffff40;min-width:44px}
 .vbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px max(16px,2.5vw);font-weight:600}.tip{margin-left:auto;font-weight:400;color:var(--soft);font-size:14px}
-.pick{padding:0 max(16px,2.5vw) 24px 24px;display:grid;gap:12px}
+#m-back{position:absolute;right:12px;top:12px;background:#fff;color:#210b26;border-color:#fff}
+.pick{padding:0 max(16px,2.5vw) 24px;display:grid;gap:12px}
 .find{display:flex;flex-wrap:wrap;gap:12px;align-items:end;background:var(--wash);border-radius:10px;padding:12px}
 .find label{display:grid;gap:4px;font-size:14px;font-weight:600}.find select{height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
 .max{flex:1 1 130px;grid-template-columns:auto 1fr}.max input{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--hot)}
@@ -73,6 +72,6 @@ form label{font-weight:600}form input{height:48px;font-size:16px;padding:0 12px;
 .tick aside{background:#fff;color:#210b26;border-left:3px dashed var(--deep);padding:14px;display:grid;justify-items:center;gap:6px;font-size:13px}.tick aside svg{width:100%;height:auto;display:block}
 @media(max-width:860px){
   .hero{grid-template-columns:minmax(0,1fr)}.hero img{order:-1;max-height:38vh}
-  .work{grid-template-columns:minmax(0,1fr)}.view{position:static}.stagebox{height:min(44vh,420px)}.pick{padding:4px max(16px,2.5vw) 24px}
+  .stagebox{height:clamp(340px,54vh,560px)}
 }
-@media(max-width:560px){.vmode button{padding:0 10px}#z-reset{display:none}.tray{flex-direction:column;align-items:stretch;gap:8px}.pay{justify-content:space-between}.tip{display:none}.tick{grid-template-columns:minmax(0,1fr) 118px}.tick>div{padding:16px}.tick aside{padding:10px}}
+@media(max-width:560px){.vtop{max-width:calc(100% - 158px);padding:8px 12px}#f-sec{width:100%}.find label:first-child{flex:1 1 100%}.vmode button{padding:0 10px}#z-reset{display:none}.tray{flex-direction:column;align-items:stretch;gap:8px}.pay{justify-content:space-between}.tip{display:none}.tick{grid-template-columns:minmax(0,1fr) 118px}.tick>div{padding:16px}.tick aside{padding:10px}}

@@ -30,7 +30,7 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | `server.js` | API and SQLite database: holds, orders, tickets |
 | `index.html` | The page. It is at the top level so GitHub Pages serves it |
 | `public/catalog.js` | Sample events, hold length, seats per order |
-| `public/venues.js` | Geometry of every venue. The map, 3D view, prices and server all use it |
+| `public/venues.js` | Geometry of every venue. The 3D model, prices and server all use it |
 | `public/scene.js` | The 3D view (three.js) |
 | `public/app.js`, `store.js` | The interface, and its link to the API |
 

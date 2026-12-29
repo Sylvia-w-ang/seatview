@@ -40,8 +40,9 @@ async function showEvent(e) {
   try { await refresh(); } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
   if (event !== e) return;
   try {
-    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.load(e, venue, VENUE_NAMES[e.venue]); view.resize(); $('v-load').hidden = true;
+    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.onBack = () => $('m-back').click(); view.load(e, venue, VENUE_NAMES[e.venue]); view.resize(); $('v-load').hidden = true;
   } catch (x) { console.error(x); view = null; $('v-load').textContent = 'This browser can’t show the 3D view. You can still choose seats.'; }
+  $('f-sec').innerHTML = '<option value="">All sections</option>' + venue.open.map(s => `<option value="${s.id}">${s.id}, ${s.tier.name}, ${money(s.price)}</option>`).join('');
   const first = mine.length ? venue.byId.get(mine[0]) : bestSeats(venue, taken, 2, hi)?.[0] || venue.seats[0];
   seen = first; view?.mark(first); caption(); drawMap(); drawTray();
 }
@@ -72,7 +73,7 @@ function caption(hover, seat) {
   }
   if (model) {
     $('v-seat').textContent = hover ? `Section ${hover.id}` : VENUE_NAMES[event.venue];
-    $('v-facts').textContent = hover ? (left_(hover) ? `${hover.tier.name}, ${money(hover.price)}, ${left_(hover)} seats left` : 'Sold out') : view?.roof ? 'Hide the roof to pick a section' : 'Pick a section to see its view';
+    $('v-facts').textContent = hover ? (left_(hover) ? `${hover.tier.name}, ${money(hover.price)}, ${left_(hover)} seats left` : 'Sold out') : view?.roof ? 'Hide the roof to pick a section' : 'Click a section to choose seats';
     return;
   }
   const s = seen, d = describe(venue, s);
@@ -110,9 +111,16 @@ const toggle = s => {
 // ---------- Map ----------
 const turn = p => venue.turned ? [-p[1], p[0]] : p;
 const band = s => `var(--b${s.band})`, onBand = s => s.band > 1 ? 'var(--on4)' : 'var(--on0)';
+/** Everything beside the model that follows the sales and the open section. */
+function drawKey() {
+  $('m-back').hidden = !section; $('f-sec').value = section?.id || ''; $('flat').hidden = !!view;
+  const dot = (c, t) => `<span><i style="${c}"></i>${t}</span>`;
+  if (section) { $('key').innerHTML = dot(view ? 'background:#8a4bd6' : `background:${band(section)}`, 'Free') + dot('background:var(--hot)', 'Yours') + dot('border:2px solid var(--soft)', 'Taken'); return; }
+  $('key').innerHTML = [0, 1, 2, 3, 4].map(b => { const p = venue.open.filter(s => s.band === b).map(s => s.price), l = Math.min(...p), h = Math.max(...p); return p.length ? dot(`background:var(--b${b})`, money(l) + (h > l ? ' to ' + money(h) : '')) : ''; }).join('');
+}
 function drawMap() {
+  drawKey(); if (view) return paintModel();
   const keep = document.activeElement?.closest?.('#map [data-key]')?.dataset.key, left = $('map').scrollLeft;
-  $('m-back').hidden = !section; paintModel();
   if (section) drawSection(section); else drawAll();
   $('map').scrollLeft = left;
   if (keep) $('map').querySelector(`[data-key="${CSS.escape(keep)}"]`)?.focus({ preventScroll: true });
@@ -138,8 +146,6 @@ function drawAll() {
   const [sx, sy] = turn(seen.sec.chunk.pos(.5, 0)), pin = turn(seen.m);
   $('map').innerHTML = `<svg class="all" viewBox="${x0 - 1} ${y0 - 1} ${x1 - x0 + 2} ${y1 - y0 + 2}" role="group" aria-label="Section map">${play}${out}<circle cx="${pin[0]}" cy="${pin[1]}" r="${size * .28}" fill="var(--hot)" stroke="#fff" stroke-width="${size * .09}" pointer-events="none"/></svg>`;
   $('m-title').textContent = 'Choose a section'; $('m-sub').textContent = '';
-  const bands = [0, 1, 2, 3, 4].map(b => { const p = venue.open.filter(s => s.band === b).map(s => s.price); return p.length && [b, Math.min(...p), Math.max(...p)]; }).filter(Boolean);
-  $('key').innerHTML = bands.map(([b, l, h]) => `<span><i style="background:var(--b${b})"></i>${money(l)}${h > l ? ' to ' + money(h) : ''}</span>`).join('') + '<span><i style="background:var(--hot);border-radius:50%"></i>Your view</span>';
 }
 function drawSection(s) {
   const a = Math.PI / 2 - Math.atan2(Math.cos(s.mid.yaw), Math.sin(s.mid.yaw)), ca = Math.cos(a), sa = Math.sin(a);
@@ -157,7 +163,6 @@ function drawSection(s) {
   $('map').innerHTML = `<svg viewBox="${x0} ${y0} ${w} ${h}" width="${px}" height="${px * h / w}" role="group" aria-label="Seats in section ${s.id}">${out}</svg>`;
   const free = s.seats.filter(x => !taken.has(x.i) && !mine.includes(x.id)).length;
   $('m-title').textContent = `Section ${s.id}`; $('m-sub').textContent = `${s.tier.name}, ${money(s.price)} a seat, ${free} left`;
-  $('key').innerHTML = `<span><i style="background:${band(s)};border-radius:50%"></i>Free</span><span><i style="background:var(--hot);border-radius:50%"></i>Yours</span><span><i style="border:2px solid var(--line);border-radius:50%"></i>Taken</span>`;
 }
 /** Show a section's seats, in the model and on the map. With a seat, go straight to the view from it. */
 function openSection(s, seat) {
@@ -167,7 +172,7 @@ function openSection(s, seat) {
     if (seen.sec !== s) seen = s.seats.filter(x => !taken.has(x.i)).sort((a, b) => Math.hypot(a.x - s.mid.x, a.z - s.mid.z) - Math.hypot(b.x - s.mid.x, b.z - s.mid.z))[0] || s.mid;
     view?.mark(seen); if (view) view.mode = 'model'; view?.focusOn(s); caption();
   }
-  drawMap(); const m = $('map'), p = m.querySelector('.see')?.getBoundingClientRect(), b = m.getBoundingClientRect(); if (p) m.scrollLeft += p.left - b.left - b.width / 2;
+  drawMap(); if (view) return; const m = $('map'), p = m.querySelector('.see')?.getBoundingClientRect(), b = m.getBoundingClientRect(); if (p) m.scrollLeft += p.left - b.left - b.width / 2;
   m.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
 }
 function hit(t) {
@@ -218,7 +223,8 @@ $('f-go').onclick = () => {
   if (!g) return toast(`No ${n} seats together at ${money(maxPrice)} or less.`);
   openSection(g[0].sec, g[n >> 1]); setSeats(g.map(s => s.id));
 };
-$('m-back').onclick = () => { section = null; if (view) { view.mode = 'model'; view.focusOn(null); } caption(); drawMap(); $('map').querySelector(`[data-key="${seen.sec.id}"]`)?.focus({ preventScroll: true }); };
+$('m-back').onclick = () => { section = null; if (view) { view.mode = 'model'; view.focusOn(null); } caption(); drawMap(); };
+$('f-sec').onchange = e => { const s = venue?.open.find(x => x.id === e.target.value); if (s) openSection(s); else if (section) $('m-back').click(); };
 $('map').onclick = e => hit(e.target);
 $('map').onkeydown = e => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); return hit(e.target); }

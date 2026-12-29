@@ -43,7 +43,7 @@ const LOOK = {
 
 /** Concrete steps, front walls and an outer wall, following every section's real curve. */
 function stands(v, L, accent, shell) {
-  const g = new T.Group(), pos = [], ribbon = [], wall = [], upper = [], glass = [];
+  const g = new T.Group(), pos = [], wall = [], upper = [], glass = [], fronts = new Map(v.tiers.map(t => [t, [[], []]]));
   const quad = (out, a, b, c, d) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
   const strip = (out, c, d0, y0, d1, y1) => {
     const n = c.curve ? 6 : 1;
@@ -63,8 +63,8 @@ function stands(v, L, accent, shell) {
     const back = front + t.rows * t.depth, top = t.y0 + t.rows * t.rise;
     if (t.y0 > .5) {
       const hang = t.y0 > 4 ? 1 : t.y0;
-      strip(wall, c, front, t.y0 - hang, front, t.y0 + .7);
-      if (t.y0 > 4) strip(ribbon, c, front - .06, t.y0 - .75, front - .06, t.y0 - .15);
+      strip(fronts.get(t)[0], c, front, t.y0 - hang, front, t.y0 + .7);
+      if (t.y0 > 4) strip(fronts.get(t)[1], c, front - .06, t.y0 - .75, front - .06, t.y0 - .15);
     }
     if (t === v.tiers.at(-1)) {
       strip(wall, c, back, 0, back, top + 1.2);
@@ -84,7 +84,8 @@ function stands(v, L, accent, shell) {
   mesh(pos, g.standMat); mesh(wall, g.wallMat);
   if (upper.length) mesh(upper, g.wallMat, shell);
   if (glass.length) mesh(glass, lam('#7fb0c4', { side: T.DoubleSide, emissive: '#1d3f4d' }));
-  if (ribbon.length) mesh(ribbon, v.key === 'theatre' ? lam('#c79a4b', { side: T.DoubleSide }) : glow(accent, { side: T.DoubleSide }));
+  const trim = v.key === 'theatre' ? lam('#c79a4b', { side: T.DoubleSide }) : glow(accent, { side: T.DoubleSide });
+  g.fronts = v.tiers.map(t => { const o = new T.Group(), [a, b] = fronts.get(t); if (a.length) mesh(a, g.wallMat, o); if (b.length) mesh(b, trim, o); o.tier = t; g.add(o); return o; });
   return g;
 }
 
@@ -371,6 +372,11 @@ export class SeatView {
     const m = this.look_ === 'model', L = this.L, i = this.info, sc = this.scene; if (!sc) return;
     this.own.visible = !m; this.day.visible = m; this.shell.visible = !m || this.roof; this.tags.visible = m && !this.roof && !this.focus; if (this.rows) this.rows.visible = m && !this.roof; for (const f of this.slabs) f.visible = f.sec !== this.focus; this.floors.visible = m;
     this.pin.visible = m && !this.roof && !!this.seat && (!this.focus || !!i?.mine.has(this.seat.id));
+    // The theatre's balconies overhang: slice off whatever is above the rows being chosen from
+    const slice = m && this.focus && this.v.key === 'theatre', t = this.focus?.tier;
+    this.r.clippingPlanes = slice ? [new T.Plane(new T.Vector3(0, -1, 0), t.y0 + (t.rows - 1) * t.rise + 1.02)] : [];
+    for (const f of this.built.fronts) f.visible = !slice || f.tier.y0 <= t.y0;
+    if (slice) this.pin.visible = false;
     if (this.seat) this.pin.position.set(this.seat.x, this.seat.y + 1, this.seat.z);
     sc.background = C(m ? i?.back || '#efe4f3' : L.sky); sc.fog = !m && this.v.key === 'stadium' ? new T.Fog(L.sky, 120, 420) : null;
     this.built.standMat.color.set(m ? i?.concrete || '#d5ccda' : L.stand); this.built.wallMat.color.set(m ? i?.wall || '#bfb3c6' : L.wall); this.site.ground.color.set(m ? i?.ground || '#dccfe2' : C(L.stand));
@@ -478,7 +484,7 @@ export class SeatView {
     const b = this.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), this.cam);
     if (this.focus) { // the seat nearest the pointer, with a little slack for fingers
-      let best = null, near = .2, p = new T.Vector3();
+      let best = null, near = .4, p = new T.Vector3();
       for (const s of this.focus.seats) { const d = this.ray.ray.distanceSqToPoint(p.set(s.x + Math.sin(s.yaw) * .1, s.y + .6, s.z + Math.cos(s.yaw) * .1)); if (d < near) { near = d; best = s; } }
       if (best) return [this.focus, best];
     }
@@ -507,6 +513,14 @@ export class SeatView {
     c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .0025)); }, { passive: false });
     c.addEventListener('keydown', e => {
       const a = { ArrowLeft: [.1, 0], ArrowRight: [-.1, 0], ArrowUp: [0, .08], ArrowDown: [0, -.08] }[e.key];
+      if (this.mode === 'model' && this.focus && !this.busy) { // walk from seat to seat
+        if (e.key === 'Escape') { e.preventDefault(); return this.onBack?.(); }
+        const f = this.focus, s = this.hoverSeat || (this.seat?.sec === f ? this.seat : f.mid);
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); return this.onPick?.(f, s); }
+        // Seen from the front, row A is nearest and seats run the other way
+        const d = { ArrowLeft: [0, 1], ArrowRight: [0, -1], ArrowUp: [1, 0], ArrowDown: [-1, 0] }[e.key], row = d && f.rows[s.r + d[0]];
+        if (d) { e.preventDefault(); if (row) { const n = d[0] ? Math.round(s.k + (row.length - f.rows[s.r].length) / 2) : s.k + d[1]; this.setHover([f, row[Math.max(0, Math.min(row.length - 1, n))]]); } return; }
+      }
       if (a) this.look(...a); else if (e.key === '+' || e.key === '=') this.zoom(.85); else if (e.key === '-') this.zoom(1.18); else if (e.key === 'Home') this.reset(); else return;
       e.preventDefault();
     });
