@@ -2,6 +2,7 @@
 import * as T from './vendor/three.module.min.js';
 import { C, add, box, lam, glow, join, at, canvasTex, fit, outline, roofY, beams } from './scene.js';
 import { LOOKS } from './looks.js';
+import { made, surroundings, CAST, GRASS, ROOF, WOOD } from './real.js';
 
 const rnd = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const shade = (c, k) => '#' + C(c).multiplyScalar(k).getHexString();
@@ -47,7 +48,7 @@ const roofTile = color => { const r = rnd(99); return std(repeat(canvasTex(1024,
 // The others: front: the side the camera opens on, in degrees around the court; signs and screens: [side, height, width, height of the letters, colour, metres off the wall]; cap: how thick the wall is where the lid lifts off.
 const MODELS = { NYK: { cap: 2.1, r: 66, x: .05, z: -.35, h: 40, middle: 36.8 },
   ATL: { front: 180, away: 1.05, cap: 1.3, signs: [[182, 30, 40, 4.6, '#c8102e', 1], [62, 17, 34, 4.4, '#c8102e'], [-30, 17, 34, 4.4, '#c8102e']] },
-  BKN: { front: 200, away: 1.25, cap: 1.6, title: 74, signs: [[80, 23.6, 44, 4.6, '#ffffff', 2.2], [200, 23.5, 44, 4.6, '#ffffff', 2.2], [-60, 23.5, 44, 4.6, '#ffffff', 2.2]] },
+  BKN: { roof: GRASS, front: 200, away: 1.25, cap: 1.6, title: 74, signs: [[80, 23.6, 44, 4.6, '#ffffff', 2.2], [200, 23.5, 44, 4.6, '#ffffff', 2.2], [-60, 23.5, 44, 4.6, '#ffffff', 2.2]] },
   BOS: { front: 90, signs: [[90, 33.4, 34, 4.6, '#007a33'], [0, 33.4, 34, 4.6, '#007a33'], [-90, 33.4, 34, 4.6, '#007a33'], [180, 33.4, 34, 4.6, '#007a33']] },
   CHA: { front: 80, signs: [[52, 32, 34, 3.8, '#1d1160', 1], [0, 32, 34, 3.8, '#1d1160', 1], [180, 32, 34, 3.8, '#1d1160', 1]] },
   CHI: { front: 90, signs: [[90, 37.6, 36, 4.2, '#ce1141', 1.9], [0, 37.6, 36, 4.2, '#ce1141', 1.9], [-90, 37.6, 36, 4.2, '#ce1141', 1.9]] },
@@ -86,12 +87,12 @@ export function fetchModel(at) {
     const res = await fetch(new URL(`./models/${at}.bin`, import.meta.url), { signal: stop.signal }); if (!res.ok) throw new Error('No model');
     const data = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(data).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, n))); let o = 4 + n;
     const linear = Uint16Array.from({ length: 256 }, (_, i) => { const c = i / 255; return Math.round(65535 * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)); });
-    ready[at] = { step: head.step, parts: head.parts.map(p => { const pos = new Int16Array(data, o, p.points * 4); o += p.points * 8; const color = Uint16Array.from(new Uint8Array(data, o, p.points * 4), c => linear[c]); o += p.points * 4; const index = new Uint16Array(data, o, p.corners); o += p.corners * 2 + (p.corners % 2) * 2; return { ...p, pos, color, index }; }) };
+    ready[at] = { step: head.step, parts: head.parts.map(p => { const pos = new Int16Array(data, o, p.points * 4); o += p.points * 8; const kind = Uint8Array.from({ length: p.points }, (_, i) => pos[i * 4 + 3]), color = Uint16Array.from(new Uint8Array(data, o, p.points * 4), c => linear[c]); o += p.points * 4; const index = new Uint16Array(data, o, p.corners); o += p.corners * 2 + (p.corners % 2) * 2; return { ...p, pos, made: kind, color, index }; }) };
   })().catch(() => {}).finally(() => clearTimeout(t));
 }
 function detailed(g, model, spec, e, o) {
-  const mats = { solid: std(null, { vertexColors: true, roughness: .85 }), roof: std(null, { vertexColors: true, roughness: .7 }), glass: new T.MeshStandardMaterial({ vertexColors: true, roughness: .12, metalness: .6, envMapIntensity: 1.7, side: T.DoubleSide }), light: new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }) };
-  for (const p of model.parts) { const b = new T.BufferGeometry(); b.setAttribute('position', new T.BufferAttribute(p.pos, 4)); b.setAttribute('color', new T.BufferAttribute(p.color, 4, true)); b.setIndex(new T.BufferAttribute(p.index, 1)); b.computeVertexNormals(); const m = new T.Mesh(b, mats[p.kind]); m.scale.setScalar(1 / model.step); m.castShadow = m.receiveShadow = p.kind === 'solid' || p.kind === 'roof'; (p.group === 'lid' ? g.full : g.walls).add(m); }
+  const mats = { solid: made({ vertexColors: true }), roof: made({ kind: spec.roof ?? ROOF, vertexColors: true }), glass: made({ glass: 1, vertexColors: true }), light: made({ glass: 2, vertexColors: true }) };
+  for (const p of model.parts) { const b = new T.BufferGeometry(); b.setAttribute('position', new T.BufferAttribute(p.pos, 4)); b.setAttribute('color', new T.BufferAttribute(p.color, 4, true)); b.setAttribute('made', new T.BufferAttribute(p.made, 1)); b.setIndex(new T.BufferAttribute(p.index, 1)); b.computeVertexNormals(); const m = new T.Mesh(b, mats[p.kind]); m.scale.setScalar(1 / model.step); m.castShadow = m.receiveShadow = p.kind === 'solid' || p.kind === 'roof'; (p.group === 'lid' ? g.full : g.walls).add(m); }
   if (!spec.r) return dressed(g, spec, e, o);
   const { r, x, z } = spec;
   add(g.edge, new T.RingGeometry(r - 1.4, r + 1.55, 96), lam('#d8ccb8', { side: T.DoubleSide }), x, 28.78, z, m => { m.rotation.x = -Math.PI / 2; m.receiveShadow = true; }); // caps the wall where the lid lifts off
@@ -136,13 +137,12 @@ export function building(g, v, b, e) {
   const lift = (x, z, k) => { const u = (x - cx) / X, w = (z - cz) / Z; switch (shape) { case 'dome': case 'diamond': return rise * (1 - k * k); case 'pyramid': return rise * (1 - k); case 'barrel': return rise * Math.max(0, 1 - w * w); case 'slope': return rise * (u + 1) / 2; case 'wave': return rise * (.5 + .5 * Math.sin(u * 3.4 + 1)); case 'swoosh': return rise * (.15 + .85 * ((1 - w) / 2) ** 2); case 'cable': return -rise * (1 - k * k); } return 0; };
   const roofAt = (x, z) => H + lift(x, z, Math.min(1, Math.hypot((x - cx) / X, (z - cz) / Z)));
   const walls = g.walls = new T.Group(), full = g.full = new T.Group(); g.add(walls, full); g.near = new T.Group();
-  const ground = lam('#fff', { transparent: true, map: canvasTex(1024, 1024, (x, S) => { const r = rnd(5); for (let i = 0; i < 64; i++) for (let j = 0; j < 64; j++) { x.fillStyle = shade('#85808f', .93 + r() * .1); x.fillRect(i * 16, j * 16, 16, 16); } const f = x.createRadialGradient(S / 2, S / 2, S * .2, S / 2, S / 2, S * .5); f.addColorStop(0, '#000'); f.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = 'destination-in'; x.fillStyle = f; x.fillRect(0, 0, S, S); }) });
-  add(g, new T.PlaneGeometry(g.size * 4.6, g.size * 4.6), ground, cx, -.1, cz, m => { m.rotation.x = -Math.PI / 2; m.receiveShadow = true; m.renderOrder = -1; }); g.ground = ground;
+  g.ground = surroundings(g, { pts, cx, cz, front: spec?.front });
   const f = y => (typeof y === 'function' ? y : () => y), strip = (to, { line, run }, y0, y1, mat, off = 0) => { y0 = f(y0); y1 = f(y1); const p = [], uv = []; const out = a => { const d = Math.hypot(a[0] - cx, a[1] - cz) || 1; return [a[0] + (a[0] - cx) / d * off, a[1] + (a[1] - cz) / d * off]; };
     line.forEach((a, i) => { const c = line[(i + 1) % line.length], A = y1(a), D = y1(c), a0 = out(a), c0 = out(c), u0 = run[i] / 8, u1 = run[i + 1] / 8, l0 = y0(a), l1 = y0(c); if (A - l0 < .01 && D - l1 < .01) return; p.push(a0[0], l0, a0[1], c0[0], D, c0[1], c0[0], l1, c0[1], a0[0], l0, a0[1], a0[0], A, a0[1], c0[0], D, c0[1]); uv.push(u0, l0 / 8, u1, D / 8, u1, l1 / 8, u0, l0 / 8, u0, A / 8, u1, D / 8); });
     if (p.length) { const m = mesh(to, p, uv, mat); m.castShadow = m.receiveShadow = true; } };
   const slab = (to, p, y, mat, hole) => { const sh = new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z))); if (hole) sh.holes.push(new T.Path(hole.map(([x, z]) => new T.Vector2(x, -z)))); add(to, new T.ShapeGeometry(sh), mat, 0, y, 0, m => { m.rotation.x = -Math.PI / 2; m.receiveShadow = true; }); };
-  const deck = roofTile('#8d8a96'); deck.map.repeat.set(1 / 40, 1 / 40);
+  const deck = made({ kind: ROOF, color: '#a9a7a2' });
   slab(walls, hall, bowl - .15, deck, rim); g.edge = new T.Group(); g.add(g.edge); strip(g.edge, body, bowl - .5, bowl + .9, lam('#d9d9de', { side: T.DoubleSide }), model ? (spec.cap || 1.6) + .05 : 1.7); strip(walls, divide(rim), 0, bowl, lam('#3b3943', { side: T.DoubleSide }));
   if (model) return detailed(g, model, spec, e, { body, bowl, cx, cz, roofAt, slab, hall, light: C(tint).getHSL({}).l > .5 });
   // Walls: bands from the ground up, wavy where the real ones swoop. Whatever is above the top row belongs to the lid.
@@ -205,7 +205,7 @@ function court(g, e, look) {
     for (const s of [-1, 1]) { const b = s * (l - 1.6), fl = s * (l - 5.79), m = s > 0 ? Math.PI : 0, a = Math.asin(6.71 / 7.24); x.strokeRect(s > 0 ? l - 5.79 : -l, -2.44, 5.79, 4.88); arc(fl, 0, 1.83, 0, 7); arc(b, 0, 1.22, m - 1.57, m + 1.57); arc(b, 0, 7.24, m - a, m + a); const cx = b - s * Math.cos(a) * 7.24; ln(s * l, 6.71, cx, 6.71); ln(s * l, -6.71, cx, -6.71); }
     const sh = x.createRadialGradient(0, 0, 2, 0, 0, 18); sh.addColorStop(0, 'rgba(255,255,255,.12)'); sh.addColorStop(1, 'rgba(0,0,0,.2)'); x.fillStyle = sh; x.fillRect(-W / 2, -D / 2, W, D);
   });
-  tex.anisotropy = 16; add(g, new T.PlaneGeometry(W, D), new T.MeshStandardMaterial({ map: tex, roughness: .5, metalness: 0 }), 0, .03, 0, m => { m.rotation.x = -Math.PI / 2; });
+  tex.anisotropy = 16; add(g, new T.PlaneGeometry(W, D), made({ kind: WOOD, map: tex }), 0, .03, 0, m => { m.rotation.x = -Math.PI / 2; });
   const pad = lam(paint === '#26262b' ? e.trim : paint), dark = lam('#1b1b20'), white = lam('#fff', { transparent: true, opacity: .32, side: T.DoubleSide }), net = glow('#fff', { wireframe: true, transparent: true, opacity: .65 });
   for (const s of [-1, 1]) {
     box(g, 1.7, 1.1, 1.3, pad, 17.6 * s, .6, 0); box(g, .34, 3.1, .34, pad, 17 * s, 1.7, 0, m => { m.rotation.z = .28 * s; }); box(g, 3.6, .2, .24, dark, 14.9 * s, 3.32, 0); box(g, 3.4, .1, .12, dark, 15.1 * s, 2.7, 0, m => { m.rotation.z = -.3 * s; });

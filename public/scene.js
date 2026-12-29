@@ -1,10 +1,12 @@
 // The view from a seat: builds each venue in three.js from the same geometry as the seat map.
+import { made, measure, power, real, small, CAST } from './real.js';
 import * as T from './vendor/three.module.min.js';
 import { BUILDINGS } from './buildings.js';
 import { building, interior, ribbonTex, suiteTex, frontOf } from './arena.js';
 
 export const C = c => new T.Color(c);
-export const lam = (color, o = {}) => new T.MeshLambertMaterial({ color, ...o });
+let lifelike = false; // the arenas are lit by a real sky; the older venues are not
+export const lam = (color, o = {}) => lifelike && !power.weak ? new T.MeshStandardMaterial({ color, roughness: .7, ...o }) : new T.MeshLambertMaterial({ color, ...o });
 export const glow = (color, o = {}) => new T.MeshBasicMaterial({ color, ...o });
 
 export function add(g, geo, mat, x = 0, y = 0, z = 0, f) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); f?.(m); g.add(m); return m; }
@@ -90,7 +92,7 @@ function stands(v, L, accent, shell, e) {
     const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); b.computeVertexNormals();
     to.add(new T.Mesh(b, mat));
   };
-  g.standMat = lam(L.stand, { side: T.DoubleSide }); g.wallMat = lam(L.wall, { side: T.DoubleSide });
+  g.standMat = nba ? made({ kind: CAST, color: L.stand }) : lam(L.stand, { side: T.DoubleSide }); g.wallMat = nba ? made({ kind: CAST, color: L.wall }) : lam(L.wall, { side: T.DoubleSide });
   mesh(pos, g.standMat); mesh(wall, g.wallMat);
   if (upper.length) mesh(upper, g.wallMat, shell);
   if (glass.length && !nba) mesh(glass, lam('#7fb0c4', { side: T.DoubleSide, emissive: '#1d3f4d' }));
@@ -357,8 +359,8 @@ export class SeatView {
   load(event, v, venueName) {
     if (this.event === event) return;
     this.dispose(); this.event = event; this.v = v; this.seat = null; this.hoverSeat = this.focus = null; this.mode = this.look_ = 'model'; this.roof = false; this.nba = !!BUILDINGS[event.at]; this.home();
-    const L = this.L = { ...LOOK[event.stage], ...(event.trim && { seat: seatColor(event) }) }, sc = this.scene = new T.Scene(), shell = this.shell = sc.shell = new T.Group(); sc.add(shell);
-    this.nba = !!BUILDINGS[event.at]; this.prices = false; this.r.toneMapping = this.nba ? T.NeutralToneMapping : T.NoToneMapping; this.r.toneMappingExposure = 1.05; this.r.shadowMap.enabled = this.nba; this.r.shadowMap.autoUpdate = false; this.r.shadowMap.type = T.PCFSoftShadowMap;
+    lifelike = this.nba = !!BUILDINGS[event.at]; const L = this.L = { ...LOOK[event.stage], ...(event.trim && { seat: seatColor(event) }) }, sc = this.scene = new T.Scene(), shell = this.shell = sc.shell = new T.Group(); sc.add(shell);
+    this.nba = !!BUILDINGS[event.at]; if (this.nba && measure(this.r)) this.sharp ??= .75; this.prices = false; this.r.toneMapping = this.nba ? T.ACESFilmicToneMapping : T.NoToneMapping; this.r.toneMappingExposure = 1.05; this.r.shadowMap.enabled = this.nba; this.r.shadowMap.autoUpdate = false; this.r.shadowMap.type = T.PCFSoftShadowMap;
     // Light for the event, and plain daylight for the model
     const own = this.own = new T.Group(), day = this.day = new T.Group(); sc.add(own, day);
     own.add(new T.HemisphereLight('#ffffff', C(L.stand), L.hemi));
@@ -367,8 +369,9 @@ export class SeatView {
     if (L.tint) { const f = new T.DirectionalLight('#fff', .9); f.position.set(50, 40, 0); own.add(f); }
     day.add(new T.HemisphereLight('#ffffff', '#b9a9c2', 1.6)); const s1 = new T.DirectionalLight('#fff4e6', 1.6); s1.position.set(50, 90, 70); day.add(s1);
     if (this.nba) { // evening sun outside; inside, the court under its lights and the stands falling into shade
-      day.children[0].color.set('#d3daff'); day.children[0].groundColor.set('#5b4a5e'); day.children[0].intensity = 1.15; s1.color.set('#fff0dc'); s1.intensity = 2.6; const f = frontOf(event.at) ?? 90, sunny = (f - 47) * Math.PI / 180; s1.position.set(163 * Math.cos(sunny), 95, 163 * Math.sin(sunny)); /* the sun stands on the side you see first */ s1.castShadow = true; Object.assign(s1.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 20, far: 420 }); s1.shadow.mapSize.set(2048, 2048); s1.shadow.bias = -.0008; s1.shadow.normalBias = .6;
-      const pm = new T.PMREMGenerator(this.r), dusk = canvasTex(256, 128, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#4a4b86'); g.addColorStop(.3, '#a57ca6'); g.addColorStop(.47, '#ffd9ae'); g.addColorStop(.52, '#8a7484'); g.addColorStop(1, '#4b4656'); x.fillStyle = g; x.fillRect(0, 0, w, h); }); dusk.mapping = T.EquirectangularReflectionMapping; this.env = pm.fromEquirectangular(dusk); sc.environment = this.env.texture; dusk.dispose(); pm.dispose(); // what the glass reflects
+      day.children[0].color.set('#d3daff'); day.children[0].groundColor.set('#5b4a5e'); day.children[0].intensity = 1.15; s1.color.set('#fff0dc'); s1.intensity = 2.6; const f = frontOf(event.at) ?? 90, sunny = (f - 47) * Math.PI / 180; s1.position.set(155 * Math.cos(sunny), 112, 155 * Math.sin(sunny)); /* the sun stands on the side you see first */ s1.castShadow = true; Object.assign(s1.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 20, far: 420 }); s1.shadow.mapSize.set(2048, 2048); s1.shadow.bias = -.0008; s1.shadow.normalBias = .6;
+      const pm = new T.PMREMGenerator(this.r); if (real.ready) this.env = pm.fromEquirectangular(real.light); else {      const dusk = canvasTex(256, 128, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#4a4b86'); g.addColorStop(.3, '#a57ca6'); g.addColorStop(.47, '#ffd9ae'); g.addColorStop(.52, '#8a7484'); g.addColorStop(1, '#4b4656'); x.fillStyle = g; x.fillRect(0, 0, w, h); }); dusk.mapping = T.EquirectangularReflectionMapping; this.env = pm.fromEquirectangular(dusk); dusk.dispose(); } sc.environment = this.env.texture; pm.dispose(); // what the glass reflects
+      if (real.ready) { day.children[0].intensity = 0; s1.color.set('#ffefd8'); s1.intensity = 7.2; sc.backgroundRotation.y = .595 * 2 * Math.PI - Math.PI - sunny; sc.fog = new T.FogExp2(real.haze, 0); s1.shadow.mapSize.setScalar(small || power.weak ? 2048 : 4096); s1.shadow.normalBias = .25; }
       const spot = this.spot = new T.SpotLight('#fff4e2', 3.2, 0, .62, .55, 0); spot.position.set(0, 34, 0); sc.add(spot, spot.target); const fill = this.fill = new T.PointLight('#ffe9cf', 26, 0, .9); fill.position.set(0, 10, 0); sc.add(fill);
     }
     this.built = stands(v, L, event.home, shell, event); sc.add(this.built);
@@ -388,8 +391,9 @@ export class SeatView {
     // Pins and row letters are drawn on top of everything, in their own scene
     this.over = new T.Scene(); this.pins = new T.Group(); this.over.add(this.pins); this.hoverPin = this.makePin('#ffb199'); this.hoverPin.visible = false; this.over.add(this.hoverPin);
     if (this.nba) { // a fuller chair, for the few hundred seats around you
-      const c = [[new T.BoxGeometry(.43, .09, .42).rotateX(-.06).translate(0, .43, -.01), '#ffffff'], [new T.BoxGeometry(.43, .3, .07).rotateX(.1).translate(0, .64, .23), '#f2f2f2'], [new T.BoxGeometry(.39, .16, .06).rotateX(.14).translate(0, .86, .26), '#e2e2e2'], [new T.BoxGeometry(.3, .06, .05).rotateX(.14).translate(0, .96, .27), '#d2d2d2'], [new T.BoxGeometry(.4, .36, .02).rotateX(.1).translate(0, .66, .275), '#55555c'], [at(new T.BoxGeometry(.05, .42, .06), 0, .2, .1), '#77777f']];
-      for (const x of [-.24, .24]) c.push([at(new T.BoxGeometry(.045, .04, .34), x, .63, .04), '#26262b'], [at(new T.BoxGeometry(.035, .24, .05), x, .51, .16), '#33333a']); c.push([at(new T.CylinderGeometry(.045, .038, .07, 10, 1, true), .24, .6, .33), '#26262b']);
+      const soft = (w, h, d, r) => { const s = new T.Shape(), a = w / 2 - r, q = h / 2 - r; s.absarc(a, q, r, 0, Math.PI / 2); s.absarc(-a, q, r, Math.PI / 2, Math.PI); s.absarc(-a, -q, r, Math.PI, Math.PI * 1.5); s.absarc(a, -q, r, Math.PI * 1.5, Math.PI * 2); const e = Math.min(d * .3, .025), g = new T.ExtrudeGeometry(s, { depth: d - e * 2, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2, curveSegments: 4 }); return g.translate(0, 0, -(d / 2 - e)); }; // moulded, not sawn
+      const c = [[soft(.44, .42, .1, .07).rotateX(Math.PI / 2 - .06).translate(0, .43, -.01), '#ffffff'], [soft(.44, .4, .08, .07).rotateX(.1).translate(0, .64, .23), '#f2f2f2'], [soft(.4, .2, .07, .07).rotateX(.14).translate(0, .86, .26), '#e2e2e2'], [new T.BoxGeometry(.3, .06, .05).rotateX(.14).translate(0, .96, .27), '#d2d2d2'], [soft(.41, .5, .02, .06).rotateX(.1).translate(0, .66, .275), '#55555c'], [at(new T.BoxGeometry(.05, .42, .06), 0, .2, .1), '#77777f']];
+      for (const x of [-.24, .24]) c.push([at(soft(.05, .35, .04, .02).rotateX(Math.PI / 2), x, .63, .04), '#26262b'], [at(new T.BoxGeometry(.035, .24, .05), x, .51, .16), '#33333a']); c.push([at(new T.CylinderGeometry(.045, .038, .07, 10, 1, true), .24, .6, .33), '#26262b']);
       this.close = new T.InstancedMesh(join(c), new T.MeshStandardMaterial({ vertexColors: true, roughness: .5 }), 500); this.close.count = 0; this.close.frustumCulled = false; sc.add(this.close); this.swapped = [];
     }
     this.lifted = 1; this.dress(); clearTimeout(this.opening);
@@ -410,13 +414,13 @@ export class SeatView {
   dress() {
     const m = this.look_ === 'model', L = this.L, i = this.info, sc = this.scene; if (!sc) return;
     this.own.visible = !m; this.day.visible = m; this.shell.visible = !m || this.roof; if (this.rows) this.rows.visible = m && !this.roof;
-    if (this.nba) { this.site.full.visible = m && (this.roof || this.lifted < 1); sc.environmentIntensity = m ? .6 : .12; this.spot.intensity = m ? .9 : 3.2; this.fill.intensity = m ? 8 : 26; this.r.toneMappingExposure = m ? (this.site.full.visible ? 1.25 : 1) : 1.05; this.site.edge.visible = !this.site.full.visible; this.site.visible = m; this.shell.visible = !m; this.built.visible = this.seats.visible = !m || !this.roof || this.lifted > 0; this.upClose(!m); this.r.shadowMap.needsUpdate = true; }
+    if (this.nba) { this.site.full.visible = m && (this.roof || this.lifted < 1); sc.environmentIntensity = m ? (real.ready ? .62 : .6) : real.ready ? .42 : .12; const open_ = this.site.full.visible; this.spot.intensity = m ? (real.ready ? 0 : .9) : real.ready ? 2.7 : 3.2; this.fill.intensity = m ? (real.ready ? 0 : 8) : 26; this.r.toneMappingExposure = m ? (real.ready ? .74 : open_ ? 1.25 : 1) : real.ready ? 1.3 : 1.05; if (sc.fog) sc.fog.density = m ? .00085 : 0; this.site.edge.visible = !this.site.full.visible; this.site.visible = m; this.shell.visible = !m; this.built.visible = this.seats.visible = !m || !this.roof || this.lifted > 0; this.upClose(!m); this.r.shadowMap.needsUpdate = true; }
     this.pins.visible = m && !this.roof; if (!m) this.hoverPin.visible = false;
     // The theatre's balconies overhang: slice off whatever is above the rows being chosen from
     const slice = m && this.focus && this.v.key === 'theatre', t = this.focus?.tier;
     this.slice = slice ? [new T.Plane(new T.Vector3(0, -1, 0), t.y0 + (t.rows - 1) * t.rise + 1.02)] : [];
     for (const f of this.built.fronts) f.visible = !slice || f.tier.y0 <= t.y0;
-    sc.background = this.nba ? (m ? this.sky ||= canvasTex(8, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#2b2350'); g.addColorStop(.45, '#8a4f7d'); g.addColorStop(.8, '#e79a78'); g.addColorStop(1, '#f3c79a'); x.fillStyle = g; x.fillRect(0, 0, w, h); }) : C(L.sky)) : C(m ? i?.back || '#efe4f3' : L.sky); sc.fog = !m && this.v.key === 'stadium' ? new T.Fog(L.sky, 120, 420) : null;
+    sc.background = this.nba ? (m ? this.sky ||= real.sky || canvasTex(8, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#2b2350'); g.addColorStop(.45, '#8a4f7d'); g.addColorStop(.8, '#e79a78'); g.addColorStop(1, '#f3c79a'); x.fillStyle = g; x.fillRect(0, 0, w, h); }) : C(L.sky)) : C(m ? i?.back || '#efe4f3' : L.sky); if (!this.nba) sc.fog = !m && this.v.key === 'stadium' ? new T.Fog(L.sky, 120, 420) : null;
     if (this.nba) { this.built.standMat.color.set(L.stand); this.built.wallMat.color.set(m ? '#4a4852' : L.wall); return this.paint(); }
     this.built.standMat.color.set(m ? i?.concrete || '#d5ccda' : L.stand); this.built.wallMat.color.set(m ? i?.wall || '#bfb3c6' : L.wall); this.site.ground.color.set(m ? i?.ground || '#dccfe2' : C(L.stand));
     this.paint();
@@ -450,7 +454,7 @@ export class SeatView {
       const { back } = outer(this.v), c = new T.Vector3(...FLAT(this.v)), size = this.v.key === 'theatre' ? 24 : this.v.hx + back, tilt = this.roof && this.nba ? this.tilt * .52 : this.tilt; if (this.nba) c.y = this.roof ? 14 : 8;
       const d = (this.roof && this.nba ? this.site.size * 2.15 : size * 2.45) / Math.min(1.15, k) * this.reach, e = new T.Vector3(Math.sin(this.turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(this.turn) * Math.cos(tilt)).multiplyScalar(d).add(c);
       const cam = new T.PerspectiveCamera(); cam.position.copy(e); cam.lookAt(c);
-      return { p: e, q: cam.quaternion, fov: 46, near: Math.max(1, d * .05), far: d * 4 + 300 };
+      return { p: e, q: cam.quaternion, fov: 46, near: Math.max(1, d * .05), far: this.nba ? 6000 : d * 4 + 300 };
     }
     const s = this.seat, fwd = .05, [fx, fy, fz] = this.v.focal;
     o.position.set(s.x - Math.sin(s.yaw) * fwd, s.y + 1.2, s.z - Math.cos(s.yaw) * fwd);
@@ -466,7 +470,7 @@ export class SeatView {
     this.panX = Math.max(-W / 2, Math.min(W / 2, this.panX)); this.panY = Math.max(-H / 2, Math.min(H / 2, this.panY)); this.dist = d;
     const at_ = new T.Vector3(mx + hz * this.panX - hx * this.panY, t.y0 + t.rows * t.rise / 2 + .5 + this.panY * t.rise / t.depth, mz - hx * this.panX - hz * this.panY);
     const cam = new T.PerspectiveCamera(); cam.position.set(hx * Math.cos(lean), Math.sin(lean), hz * Math.cos(lean)).multiplyScalar(d).add(at_); cam.lookAt(at_);
-    return { p: cam.position, q: cam.quaternion, fov: 46, near: Math.max(.5, d * .15), far: d * 4 + 300 };
+    return { p: cam.position, q: cam.quaternion, fov: 46, near: Math.max(.5, d * .15), far: this.nba ? 6000 : d * 4 + 300 };
   }
   /** Close in on a section to pick seats, or pass null for the whole venue. While in a seat, this only sets what the model shows next. */
   focusOn(sec) {
@@ -497,7 +501,7 @@ export class SeatView {
     const step = now => {
       const t = Math.min(1, (now - t0) / ms), k = t * t * (3 - 2 * t);
       if (t >= when) arrive();
-      this.busy = t < 1 ? { p: from.p.clone().lerp(to.p, k), q: from.q.clone().slerp(to.q, k), fov: from.fov + (to.fov - from.fov) * k, near: Math.min(from.near, to.near), far: 1200 } : null;
+      this.busy = t < 1 ? { p: from.p.clone().lerp(to.p, k), q: from.q.clone().slerp(to.q, k), fov: from.fov + (to.fov - from.fov) * k, near: Math.min(from.near, to.near), far: Math.max(1200, from.far, to.far) } : null;
       if (this.busy && arc) { const [A, B] = arc, mix = n => A[n] + (B[n] - A[n]) * k; this.busy.p.set(Math.sin(mix('a')) * mix('r'), mix('y'), Math.cos(mix('a')) * mix('r')); this.busy.q.copy(eye(this.busy.p)).multiply(A.q.clone().slerp(B.q, k)); }
       else if (this.busy) this.busy.p.y += Math.sin(Math.PI * k) * lift;
       if (change) this.onVeil?.(Math.max(0, 1 - Math.abs(t - when) / .17)); // the lights dim while day turns to night
@@ -649,7 +653,7 @@ export class SeatView {
   }
   dispose() {
     cancelAnimationFrame(this.fly); cancelAnimationFrame(this.q); cancelAnimationFrame(this.lifting); clearTimeout(this.opening); this.opening = null; this.busy = this.now = null;
-    const drop = o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } o.dispose?.(); };
+    const drop = o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.map_?.dispose(); m?.dispose?.(); } o.dispose?.(); };
     this.scene?.traverse(drop); this.over?.traverse(drop); this.slabs?.forEach(drop); this.rows = this.slice = null; this.env?.dispose(); this.env = this.sky = null; this.scene = null; this.event = null;
   }
 }

@@ -55,6 +55,7 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | `public/looks.js` | How each arena looks: wall materials, roof shape, scoreboard, court, championship years, special features |
 | `public/arena.js` | Draws that: the building outside, and the court, lights, scoreboard and banners inside |
 | `public/models/` | Finely detailed outsides of all 30 arenas: real outlines, with facades drawn as an impression rather than scanned. Modelled in Higgsfield's 3D builder, packed by `tools/arena-model.py`. The simpler building shows if one cannot load |
+| `public/real.js`, `public/real/` | Real materials: photographed brick, concrete, stone, metal, grass and wood, a photographed sky, and the light of a real city square, from Poly Haven (public domain, CC0), prepared by `tools/real-materials.py`. Also draws the square, car parks, trees and town around each arena, which are invented. Plain materials show if they cannot load |
 | `public/scene.js` | The 3D view (three.js): stands, seats, cameras, picking |
 | `public/app.js`, `store.js` | The interface, and its link to the API |
 

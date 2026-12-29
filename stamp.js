@@ -2,7 +2,7 @@
 // Run `npm run stamp` after changing anything in public/; the tests fail if it was forgotten.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-const at = f => new URL(f, import.meta.url), FILES = ['app', 'scene', 'store', 'venues', 'catalog', 'arenas', 'games', 'usmap', 'plans', 'buildings', 'arena', 'looks'].map(n => `public/${n}.js`);
+const at = f => new URL(f, import.meta.url), FILES = ['app', 'scene', 'store', 'venues', 'catalog', 'arenas', 'games', 'usmap', 'plans', 'buildings', 'arena', 'looks', 'real'].map(n => `public/${n}.js`);
 export function stamped(html) {
   const tag = f => `${f}?v=${createHash('sha256').update(readFileSync(at(f))).digest('hex').slice(0, 10)}`;
   return html

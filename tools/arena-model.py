@@ -7,6 +7,7 @@ import gzip, json, struct, sys
 import numpy as np, trimesh
 from trimesh.ray.ray_pyembree import RayMeshIntersector
 
+MADE = ('brick', 'cast', 'stone', 'panel', 'rib', 'rust', 'roof')   # what a face is made of: COLOR_0's alpha times 255 counts along this list, and public/real.js draws it
 raw = open(sys.argv[1], 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]
 doc, data = json.loads(raw[20:20 + n]), raw[28 + n:]
 KIND = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; WIDE = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -20,7 +21,7 @@ for node in doc['nodes']:
     if 'mesh' not in node or node['name'].count('_') != 2: continue
     key, name = node['name'].split('_', 1)
     for p in doc['meshes'][node['mesh']]['primitives']:
-        at = p['attributes']; arenas.setdefault(key, []).append([name, read(at['POSITION']).astype(float), read(at['NORMAL']).astype(float), read(at['COLOR_0'])[:, :3].astype(float), read(p['indices']).reshape(-1, 3).astype(int)])
+        at = p['attributes']; arenas.setdefault(key, []).append([name, read(at['POSITION']).astype(float), read(at['NORMAL']).astype(float), read(at['COLOR_0']).astype(float), read(p['indices']).reshape(-1, 3).astype(int)])
 
 def pack(key, parts):
     base, V, F = 0, [], []
@@ -42,8 +43,8 @@ def pack(key, parts):
     for name, p, nrm, col, f in parts:
         if name.endswith('roof'):   # shared corners, so the site can shade the curve smoothly
             _, first, back = np.unique(np.round(p, 2), axis=0, return_index=True, return_inverse=True); f = back.reshape(-1)[f]; p, nrm, col = p[first], nrm[first], col[first]
-        v = light(p, nrm, f) if name.endswith('solid') else np.ones(len(p))
-        q = np.zeros((len(p), 4), '<i2'); q[:, :3] = np.round(p * STEP)
+        made = np.clip(np.round(col[:, 3] * 255), 0, len(MADE) - 1); col = col[:, :3]; v = light(p, nrm, f) if name.endswith('solid') else np.ones(len(p))
+        q = np.zeros((len(p), 4), '<i2'); q[:, :3] = np.round(p * STEP); q[:, 3] = made
         rgb = col * (.25 + .75 * v)[:, None]; srgb = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * np.maximum(rgb, 1e-9) ** (1 / 2.4) - .055)
         c = np.full((len(p), 4), 255, 'u1'); c[:, :3] = np.clip(np.round(srgb * 255), 0, 255)
         assert np.abs(p * STEP).max() < 32767
