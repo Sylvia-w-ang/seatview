@@ -40,9 +40,8 @@ async function showEvent(e) {
   try { await refresh(); } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
   if (event !== e) return;
   try {
-    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.onBack = () => $('m-back').click(); view.load(e, venue, VENUE_NAMES[e.venue]); view.resize(); $('v-load').hidden = true;
+    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.onFocus = moveTo; view.load(e, venue, VENUE_NAMES[e.venue]); view.resize(); $('v-load').hidden = true;
   } catch (x) { console.error(x); view = null; $('v-load').textContent = 'This browser can’t show the 3D view. You can still choose seats.'; }
-  $('f-sec').innerHTML = '<option value="">All sections</option>' + venue.open.map(s => `<option value="${s.id}">${s.id}, ${s.tier.name}, ${money(s.price)}</option>`).join('');
   const first = mine.length ? venue.byId.get(mine[0]) : bestSeats(venue, taken, 2, hi)?.[0] || venue.seats[0];
   seen = first; view?.mark(first); caption(); drawMap(); drawTray();
 }
@@ -54,9 +53,8 @@ async function refresh() {
 function look(s) {
   seen = s; view?.go(s); caption();
 }
-const left_ = s => s.seats.reduce((n, x) => n + (!taken.has(x.i) && !mine.includes(x.id)), 0);
 /** The words over the 3D view, and the controls that fit the current mode. */
-function caption(hover, seat) {
+function caption(seat) {
   const model = !view || view.mode === 'model';
   $('v-model').setAttribute('aria-pressed', model); $('v-seatview').setAttribute('aria-pressed', !model);
   $('v-roof').hidden = !model || !!view?.focus || venue.key === 'theatre';
@@ -64,22 +62,24 @@ function caption(hover, seat) {
   $('v-tip').textContent = model ? 'Drag to turn, scroll or pinch to zoom' : 'Drag to look around';
   const picked = mine.includes(seen.id), ref = `${rowName(seen.r)}${seen.k + 1}`;
   $('v-seatview').textContent = !model ? 'From the seat' : picked ? `See view from ${ref}` : 'From the seat'; $('v-seatview').classList.toggle('go', model && picked);
-  if (model && view?.focus) $('v-tip').textContent = 'Drag to move, scroll or pinch to zoom';
-  if (model && view?.focus && (seat || !hover)) {
-    const s = seat || (picked && seen.sec === view.focus ? seen : null), state = s && (mine.includes(s.id) ? 'yours' : taken.has(s.i) ? 'taken' : money(s.sec.price));
-    $('v-seat').textContent = s ? `Row ${rowName(s.r)}, seat ${s.k + 1}` : `Section ${view.focus.id}`;
-    $('v-facts').textContent = s ? `Section ${s.sec.id}, ${state}` : `Click any seat to pick it, ${money(view.focus.price)} each`;
-    return;
-  }
   if (model) {
-    $('v-seat').textContent = hover ? `Section ${hover.id}` : VENUE_NAMES[event.venue];
-    $('v-facts').textContent = hover ? (left_(hover) ? `${hover.tier.name}, ${money(hover.price)}, ${left_(hover)} seats left` : 'Sold out') : view?.roof ? 'Hide the roof to pick a section' : 'Click a section to choose seats';
+    if (view?.focus) $('v-tip').textContent = 'Drag to move, scroll or pinch to zoom';
+    const s = seat || (view?.focus && picked ? seen : null), state = s && (mine.includes(s.id) ? 'yours' : taken.has(s.i) ? 'taken' : money(s.sec.price));
+    $('v-seat').textContent = s ? `Row ${rowName(s.r)}, seat ${s.k + 1}` : VENUE_NAMES[event.venue];
+    $('v-facts').textContent = s ? `Section ${s.sec.id}, ${state}` : view?.roof ? 'Hide the roof to pick seats' : 'Click any seat to pick it';
     return;
   }
   const s = seen, d = describe(venue, s);
   $('v-seat').textContent = seatText(s); $('v-facts').textContent = `${d.place}, ${d.dist} m from the ${venue.stageFront !== undefined ? 'stage' : 'centre'}, ${d.height} m up`;
 }
-const pick3d = (s, seat) => { if (seat) return taken.has(seat.i) ? toast('That seat is taken.') : toggle(seat); if (left_(s) || s.seats.some(x => mine.includes(x.id))) openSection(s); else toast(`Section ${s.id} is sold out.`); };
+/** A seat clicked on the model is picked at once; the camera then moves in so its neighbours are easy to click too. */
+function pick3d(seat) {
+  if (taken.has(seat.i)) { if (section !== seat.sec) moveTo(seat.sec); return toast('That seat is taken. Pick one near it.'); }
+  const adding = !mine.includes(seat.id); toggle(seat);
+  if (adding && mine.includes(seat.id)) moveTo(seat.sec);
+}
+/** Move the model's camera in on a block of seats, or back out to the whole venue with null. */
+function moveTo(sec) { section = sec; view.mode = 'model'; view.focusOn(sec); caption(); drawMap(); }
 function toModel() { view?.showModel(); caption(); }
 /** Give the model the current sales and this theme's colours. */
 function paintModel() {
@@ -113,7 +113,7 @@ const turn = p => venue.turned ? [-p[1], p[0]] : p;
 const band = s => `var(--b${s.band})`, onBand = s => s.band > 1 ? 'var(--on4)' : 'var(--on0)';
 /** Everything beside the model that follows the sales and the open section. */
 function drawKey() {
-  $('m-back').hidden = !section; $('f-sec').value = section?.id || ''; $('flat').hidden = !!view;
+  $('m-back').hidden = !section; $('flat').hidden = !!view;
   const dot = (c, t) => `<span><i style="${c}"></i>${t}</span>`;
   if (section) { $('key').innerHTML = dot(view ? 'background:#8a4bd6' : `background:${band(section)}`, 'Free') + dot('background:var(--hot)', 'Yours') + dot('border:2px solid var(--soft)', 'Taken'); return; }
   $('key').innerHTML = [0, 1, 2, 3, 4].map(b => { const p = venue.open.filter(s => s.band === b).map(s => s.price), l = Math.min(...p), h = Math.max(...p); return p.length ? dot(`background:var(--b${b})`, money(l) + (h > l ? ' to ' + money(h) : '')) : ''; }).join('');
@@ -224,7 +224,6 @@ $('f-go').onclick = () => {
   openSection(g[0].sec, g[n >> 1]); setSeats(g.map(s => s.id));
 };
 $('m-back').onclick = () => { section = null; if (view) { view.mode = 'model'; view.focusOn(null); } caption(); drawMap(); };
-$('f-sec').onchange = e => { const s = venue?.open.find(x => x.id === e.target.value); if (s) openSection(s); else if (section) $('m-back').click(); };
 $('map').onclick = e => hit(e.target);
 $('map').onkeydown = e => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); return hit(e.target); }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Seatview tickets</title>
-<meta name="claude:search" content="A ticket shop for concerts and sports games with sample events. A person turns a 3D model of the venue, clicks a section to zoom in, clicks individual seats, sees a 3D view of the stage or field from that exact seat, holds seats on a timer and gets tickets with QR codes. White and aubergine with coral accents. Also: box office, seat picker, seating chart, arena, stadium and theatre seat view.">
+<meta name="claude:search" content="A ticket shop for concerts and sports games with sample events. A person turns a 3D model of the venue, clicks any individual seat on it, sees a 3D view of the stage or field from that exact seat, holds seats on a timer and gets tickets with QR codes. White and aubergine with coral accents. Also: box office, seat picker, seating chart, arena, stadium and theatre seat view.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="public/style.css">
@@ -30,18 +30,17 @@
   <div class="ehead"><a href="#home" class="back">All events</a><h1 id="e-title"></h1><p id="e-meta"></p></div>
   <div class="work">
     <section class="view" aria-label="3D view">
-      <div class="stagebox"><canvas id="view" tabindex="0" role="img" aria-label="3D model of the venue, and the view from your seat. Arrow keys turn it, plus and minus zoom. Choose a section from the Section list, then move between seats with the arrow keys and pick one with Enter."></canvas>
+      <div class="stagebox"><canvas id="view" tabindex="0" role="img" aria-label="3D model of the venue, and the view from your seat. Arrow keys turn it, plus and minus zoom. Press Enter to move in on the seats, then use the arrow keys to go from seat to seat and Enter to pick one."></canvas>
         <p id="v-load">Building the venue…</p>
         <div class="vmode"><div class="seg" role="group" aria-label="View"><button id="v-model" aria-pressed="true">3D model</button><button id="v-seatview" aria-pressed="false">From the seat</button></div></div>
         <div class="vtop" aria-live="polite"><strong id="v-seat"></strong><span id="v-facts"></span></div>
-        <button id="m-back" hidden>All sections</button>
+        <button id="m-back" hidden>Whole venue</button>
         <div class="vbtns"><button id="z-in" aria-label="Zoom in">+</button><button id="z-out" aria-label="Zoom out">−</button><button id="z-reset">Reset</button></div>
       </div>
       <div class="vbar"><button id="v-roof" aria-pressed="false">Show roof</button><div id="key"></div><span class="tip" id="v-tip"></span></div>
     </section>
     <section class="pick" aria-label="Choose seats">
       <div class="find">
-        <label>Section <select id="f-sec"></select></label>
         <label>Tickets <select id="f-n"></select></label>
         <label class="max">Up to <output id="f-out"></output><input type="range" id="f-max" step="5"></label>
         <button id="f-go" class="dark">Find best seats</button>

@@ -1,6 +1,6 @@
 # Seatview
 
-Ticketing for concerts and games. Turn a 3D model of the venue, pick a section, and look around from your exact seat before you buy.
+Ticketing for concerts and games. Turn a 3D model of the venue, click any seat on it, and look around from that exact seat before you buy.
 
 **Demo:** https://sylvia-w-ang.github.io/seatview/ (GitHub Pages has no server, so there each visitor's bookings stay in their own browser)
 

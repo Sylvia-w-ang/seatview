@@ -74,4 +74,4 @@ form label{font-weight:600}form input{height:48px;font-size:16px;padding:0 12px;
   .hero{grid-template-columns:minmax(0,1fr)}.hero img{order:-1;max-height:38vh}
   .stagebox{height:clamp(340px,54vh,560px)}
 }
-@media(max-width:560px){.vtop{max-width:calc(100% - 158px);padding:8px 12px}#f-sec{width:100%}.find label:first-child{flex:1 1 100%}.vmode button{padding:0 10px}#z-reset{display:none}.tray{flex-direction:column;align-items:stretch;gap:8px}.pay{justify-content:space-between}.tip{display:none}.tick{grid-template-columns:minmax(0,1fr) 118px}.tick>div{padding:16px}.tick aside{padding:10px}}
+@media(max-width:560px){.vtop{max-width:calc(100% - 158px);padding:8px 12px}.vmode button{padding:0 10px}#z-reset{display:none}.tray{flex-direction:column;align-items:stretch;gap:8px}.pay{justify-content:space-between}.tip{display:none}.tick{grid-template-columns:minmax(0,1fr) 118px}.tick>div{padding:16px}.tick aside{padding:10px}}
