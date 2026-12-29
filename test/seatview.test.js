@@ -91,5 +91,7 @@ test('bad input is refused', async t => {
   assert.equal((await a('PUT', H, { seats: ['999-Z-1'] })).status, 400);
   assert.equal((await a('PUT', H, { seats: free.slice(0, 9) })).status, 400);
   assert.equal((await a('PUT', '/api/events/nope/hold', { seats: [] })).status, 404);
-  assert.equal((await fetch(base + '/..%2fserver.js', { headers: { connection: 'close' } })).status, 404);
+  const get = async p => (await fetch(base + p, { headers: { connection: 'close' } })).status;
+  for (const p of ['/', '/index.html', '/public/app.js']) assert.equal(await get(p), 200, p);
+  for (const p of ['/server.js', '/public/..%2fserver.js', '/..%2fserver.js', '/package.json', '/seatview.db']) assert.equal(await get(p), 404, p);
 });

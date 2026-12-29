@@ -2,6 +2,8 @@
 
 Ticketing for concerts and games. Pick a seat on the map and look around from it in 3D before you buy.
 
+**Demo:** https://sylvia-w-ang.github.io/seatview/ (GitHub Pages has no server, so there each visitor's bookings stay in their own browser)
+
 ## Run it
 
 Needs Node 22.13 or newer. There is nothing to install.
@@ -11,7 +13,7 @@ Needs Node 22.13 or newer. There is nothing to install.
 
 Settings: `PORT`, `DB_PATH` (default `seatview.db`), `SECURE_COOKIES=1` when served over HTTPS.
 
-## Put it online
+## Put the full version online
 
 `render.yaml` sets the site up on [Render](https://render.com), with the database on a permanent disk. This is a paid plan.
 
@@ -26,6 +28,7 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | File | What it does |
 | --- | --- |
 | `server.js` | API and SQLite database: holds, orders, tickets |
+| `index.html` | The page. It is at the top level so GitHub Pages serves it |
 | `public/catalog.js` | Sample events, hold length, seats per order |
 | `public/venues.js` | Geometry of every venue. The map, 3D view, prices and server all use it |
 | `public/scene.js` | The 3D view (three.js) |

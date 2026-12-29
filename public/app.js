@@ -20,9 +20,9 @@ function toast(msg) { $('toast').textContent = msg; clearTimeout(toastTimer); to
 // ---------- Home ----------
 function showHome(kind = '') {
   const [h] = store.events.filter(e => e.kind === 'concert');
-  $('hero').innerHTML = `<div><h1>See the view before you buy the seat</h1><p>Pick any seat for a concert or a game and look around from it.</p><a class="btn" href="#${esc(h.id)}">Try ${esc(h.title)}</a></div><img src="img/${esc(h.id)}.jpg" alt="The stage at ${esc(h.title)}, seen from a seat">`;
+  $('hero').innerHTML = `<div><h1>See the view before you buy the seat</h1><p>Pick any seat for a concert or a game and look around from it.</p><a class="btn" href="#${esc(h.id)}">Try ${esc(h.title)}</a></div><img src="public/img/${esc(h.id)}.jpg" alt="The stage at ${esc(h.title)}, seen from a seat">`;
   $('events').innerHTML = store.events.filter(e => !kind || e.kind === kind).sort((a, b) => a.date < b.date ? -1 : 1).map(e =>
-    `<a class="ev" href="#${esc(e.id)}"><img src="img/${esc(e.id)}.jpg" alt="" loading="lazy"><h3>${esc(e.title)}</h3><p><span>${esc(day(e.date))}, ${esc(VENUE_NAMES[e.venue])}</span><b>from ${money(e.lo)}</b></p></a>`).join('');
+    `<a class="ev" href="#${esc(e.id)}"><img src="public/img/${esc(e.id)}.jpg" alt="" loading="lazy"><h3>${esc(e.title)}</h3><p><span>${esc(day(e.date))}, ${esc(VENUE_NAMES[e.venue])}</span><b>from ${money(e.lo)}</b></p></a>`).join('');
   document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind));
 }
 

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { EVENTS, HOLD_MS, MAX_SEATS } from './public/catalog.js';
 import { buildVenue, presold } from './public/venues.js';
 
-const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const ROOT = path.dirname(fileURLToPath(import.meta.url)), PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8' };
 
 class HttpError extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; } }
@@ -122,8 +122,9 @@ export function createApp({ dbPath = 'seatview.db', now = Date.now } = {}) {
       const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
       if (!p.startsWith('/api/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed.');
-        const file = path.join(PUBLIC, p === '/' ? 'index.html' : p);
-        if (!file.startsWith(PUBLIC + path.sep) || !TYPES[path.extname(file)]) throw new HttpError(404, 'Not found.');
+        // index.html sits at the top of the project so GitHub Pages finds it; nothing else outside public/ is served.
+        const file = path.join(ROOT, p === '/' ? 'index.html' : p);
+        if ((file !== path.join(ROOT, 'index.html') && !file.startsWith(PUBLIC + path.sep)) || !TYPES[path.extname(file)]) throw new HttpError(404, 'Not found.');
         const data = await readFile(file).catch(() => { throw new HttpError(404, 'Not found.'); });
         res.writeHead(200, { 'content-type': TYPES[path.extname(file)], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
         return res.end(req.method === 'HEAD' ? undefined : data);
