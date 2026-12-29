@@ -40,7 +40,7 @@ async function showEvent(e) {
   try { await refresh(); } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
   if (event !== e) return;
   try {
-    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = s => caption(s); view.load(e, venue, VENUE_NAMES[e.venue]); view.resize(); $('v-load').hidden = true;
+    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.load(e, venue, VENUE_NAMES[e.venue]); view.resize(); $('v-load').hidden = true;
   } catch (x) { console.error(x); view = null; $('v-load').textContent = 'This browser can’t show the 3D view. You can still choose seats.'; }
   const first = mine.length ? venue.byId.get(mine[0]) : bestSeats(venue, taken, 2, hi)?.[0] || venue.seats[0];
   seen = first; view?.mark(first); caption(); drawMap(); drawTray();
@@ -55,12 +55,21 @@ function look(s) {
 }
 const left_ = s => s.seats.reduce((n, x) => n + (!taken.has(x.i) && !mine.includes(x.id)), 0);
 /** The words over the 3D view, and the controls that fit the current mode. */
-function caption(hover) {
+function caption(hover, seat) {
   const model = !view || view.mode === 'model';
   $('v-model').setAttribute('aria-pressed', model); $('v-seatview').setAttribute('aria-pressed', !model);
-  $('v-roof').hidden = !model || venue.key === 'theatre';
+  $('v-roof').hidden = !model || !!view?.focus || venue.key === 'theatre';
   $('v-roof').setAttribute('aria-pressed', !!view?.roof); $('v-roof').textContent = view?.roof ? 'Hide roof' : 'Show roof';
   $('v-tip').textContent = model ? 'Drag to turn, scroll or pinch to zoom' : 'Drag to look around';
+  const picked = mine.includes(seen.id), ref = `${rowName(seen.r)}${seen.k + 1}`;
+  $('v-seatview').textContent = !model ? 'From the seat' : picked ? `See view from ${ref}` : 'From the seat'; $('v-seatview').classList.toggle('go', model && picked);
+  if (model && view?.focus) $('v-tip').textContent = 'Drag to move, scroll or pinch to zoom';
+  if (model && view?.focus && (seat || !hover)) {
+    const s = seat || (picked && seen.sec === view.focus ? seen : null), state = s && (mine.includes(s.id) ? 'yours' : taken.has(s.i) ? 'taken' : money(s.sec.price));
+    $('v-seat').textContent = s ? `Row ${rowName(s.r)}, seat ${s.k + 1}` : `Section ${view.focus.id}`;
+    $('v-facts').textContent = s ? `Section ${s.sec.id}, ${state}` : `Click any seat to pick it, ${money(view.focus.price)} each`;
+    return;
+  }
   if (model) {
     $('v-seat').textContent = hover ? `Section ${hover.id}` : VENUE_NAMES[event.venue];
     $('v-facts').textContent = hover ? (left_(hover) ? `${hover.tier.name}, ${money(hover.price)}, ${left_(hover)} seats left` : 'Sold out') : view?.roof ? 'Hide the roof to pick a section' : 'Pick a section to see its view';
@@ -69,7 +78,7 @@ function caption(hover) {
   const s = seen, d = describe(venue, s);
   $('v-seat').textContent = seatText(s); $('v-facts').textContent = `${d.place}, ${d.dist} m from the ${venue.stageFront !== undefined ? 'stage' : 'centre'}, ${d.height} m up`;
 }
-const pick3d = s => { if (left_(s) || s.seats.some(x => mine.includes(x.id))) openSection(s); else toast(`Section ${s.id} is sold out.`); };
+const pick3d = (s, seat) => { if (seat) return taken.has(seat.i) ? toast('That seat is taken.') : toggle(seat); if (left_(s) || s.seats.some(x => mine.includes(x.id))) openSection(s); else toast(`Section ${s.id} is sold out.`); };
 function toModel() { view?.showModel(); caption(); }
 /** Give the model the current sales and this theme's colours. */
 function paintModel() {
@@ -88,12 +97,14 @@ function setSeats(next) {
     saving--;
     if (event !== e) return;
     if (err) { toast(err.message); if (!saving) { await refresh().catch(() => {}); drawMap(); } }
-    drawTray();
+    drawTray(); caption();
   });
 }
 const toggle = s => {
-  if (mine.includes(s.id)) return setSeats(mine.filter(x => x !== s.id));
-  look(s); setSeats([...mine, s.id]);
+  if (mine.includes(s.id)) { setSeats(mine.filter(x => x !== s.id)); return caption(); }
+  if (mine.length >= MAX_SEATS) return toast(`You can hold up to ${MAX_SEATS} seats.`);
+  seen = s; if (view?.mode === 'seat') view.go(s); else view?.mark(s);
+  setSeats([...mine, s.id]); caption();
 };
 
 // ---------- Map ----------
@@ -148,8 +159,14 @@ function drawSection(s) {
   $('m-title').textContent = `Section ${s.id}`; $('m-sub').textContent = `${s.tier.name}, ${money(s.price)} a seat, ${free} left`;
   $('key').innerHTML = `<span><i style="background:${band(s)};border-radius:50%"></i>Free</span><span><i style="background:var(--hot);border-radius:50%"></i>Yours</span><span><i style="border:2px solid var(--line);border-radius:50%"></i>Taken</span>`;
 }
+/** Show a section's seats, in the model and on the map. With a seat, go straight to the view from it. */
 function openSection(s, seat) {
-  section = s; if (seen?.sec === s && !seat) look(seen); else look(seat || s.seats.filter(x => !taken.has(x.i)).sort((a, b) => Math.hypot(a.x - s.mid.x, a.z - s.mid.z) - Math.hypot(b.x - s.mid.x, b.z - s.mid.z))[0] || s.mid);
+  section = s;
+  if (seat) { seen = seat; view?.focusOn(s); look(seat); }
+  else {
+    if (seen.sec !== s) seen = s.seats.filter(x => !taken.has(x.i)).sort((a, b) => Math.hypot(a.x - s.mid.x, a.z - s.mid.z) - Math.hypot(b.x - s.mid.x, b.z - s.mid.z))[0] || s.mid;
+    view?.mark(seen); if (view) view.mode = 'model'; view?.focusOn(s); caption();
+  }
   drawMap(); const m = $('map'), p = m.querySelector('.see')?.getBoundingClientRect(), b = m.getBoundingClientRect(); if (p) m.scrollLeft += p.left - b.left - b.width / 2;
   m.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
 }
@@ -201,7 +218,7 @@ $('f-go').onclick = () => {
   if (!g) return toast(`No ${n} seats together at ${money(maxPrice)} or less.`);
   openSection(g[0].sec, g[n >> 1]); setSeats(g.map(s => s.id));
 };
-$('m-back').onclick = () => { section = null; toModel(); drawMap(); $('map').querySelector(`[data-key="${seen.sec.id}"]`)?.focus({ preventScroll: true }); };
+$('m-back').onclick = () => { section = null; if (view) { view.mode = 'model'; view.focusOn(null); } caption(); drawMap(); $('map').querySelector(`[data-key="${seen.sec.id}"]`)?.focus({ preventScroll: true }); };
 $('map').onclick = e => hit(e.target);
 $('map').onkeydown = e => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); return hit(e.target); }
@@ -214,8 +231,8 @@ $('map').onkeydown = e => {
 };
 $('chips').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.drop) return setSeats(mine.filter(x => x !== b.dataset.drop));
-  const s = venue.byId.get(b.dataset.see); look(s); if (section) section = s.sec; drawMap(); drawTray();
+  if (b.dataset.drop) { setSeats(mine.filter(x => x !== b.dataset.drop)); return caption(); }
+  const s = venue.byId.get(b.dataset.see); section = s.sec; seen = s; view?.focusOn(s.sec); look(s); drawMap(); drawTray();
 };
 $('v-model').onclick = toModel; $('v-seatview').onclick = () => { if (seen) look(seen); };
 $('v-roof').onclick = () => { view?.setRoof(!view.roof); caption(); };

@@ -303,9 +303,9 @@ function concert(g, v, e, o) {
     add(g, new T.PlaneGeometry(...o.side), glow('#fff', { map: art(400, Math.round(400 * o.side[1] / o.side[0]), true) }), x0 - 1.3, o.h + 1 + o.side[1] / 2, z, m => { m.rotation.y = Math.PI / 2; });
     for (const x of [x0 - .6, back + .5]) box(g, .5, o.rig, .5, steel, x, o.rig / 2, s * o.w / 2);
     for (let i = 0; i < 7; i++) box(g, .7, .55, 1.1, black, x0 + .2 - i * i * .03, o.rig - 1.4 - i * .6, s * (o.w / 2 - .9)); // speakers
-    box(g, o.depth, .4, .4, steel, x0 - o.depth / 2, o.rig, s * o.w / 2);
+    box(g.shell, o.depth, .4, .4, steel, x0 - o.depth / 2, o.rig, s * o.w / 2);
   }
-  box(g, .5, .5, o.w, steel, x0 - .6, o.rig, 0); box(g, .5, .5, o.w, steel, back + 2.5, o.rig, 0);
+  box(g.shell, .5, .5, o.w, steel, x0 - .6, o.rig, 0); box(g.shell, .5, .5, o.w, steel, back + 2.5, o.rig, 0);
   const cx = x0 - 3 * k, Y = o.h, cols = [e.home, e.away, '#fff'];
   box(g, .04, 1.5, .04, steel, x0 - 1.35, Y + .75, 0);
   for (const s of [-1, 1]) { box(g, .08, .45, .34, lam(s > 0 ? '#d8402f' : '#e9d9b0'), cx + .3, Y + .4, s * 4 * k, m => { m.rotation.z = .2; }); box(g, .05, .75, .07, lam('#5a3a22'), cx + .2, Y + .95, s * 4 * k, m => { m.rotation.z = .2; }); for (let i = 0; i < 2; i++) box(g, .5, 1.2, .8, black, back + 3, Y + .6, s * (3.4 * k + i)); }
@@ -318,7 +318,8 @@ const FLAT = v => (v.key === 'theatre' ? [12, 5, 0] : [0, 3, 0]);
 
 /**
  * One canvas, two ways to look: 'model' turns the whole venue in your hands with sections coloured by price,
- * 'seat' puts you in a seat. onPick(section) and onHover(section or null) report the model's sections.
+ * and closes in on one section (focus) so single seats can be picked; 'seat' puts you in a seat.
+ * onPick(section, seat) and onHover(section, seat) report what is under the pointer; seat is null for a whole section.
  */
 export class SeatView {
   constructor(canvas) {
@@ -331,10 +332,10 @@ export class SeatView {
     this.controls();
   }
   /** Put both cameras back to where they start. */
-  home() { this.yaw = this.pitch = 0; this.fov = 62; const hall = this.v?.key === 'theatre'; this.turn = hall ? 1.15 : .62; this.tilt = hall ? .85 : .66; this.reach = 1; }
+  home() { this.panX = this.panY = 0; this.yaw = this.pitch = 0; this.fov = 62; const hall = this.v?.key === 'theatre'; this.turn = hall ? 1.15 : .62; this.tilt = hall ? .85 : .66; this.reach = 1; }
   load(event, v, venueName) {
     if (this.event === event) return;
-    this.dispose(); this.event = event; this.v = v; this.seat = null; this.hover = null; this.mode = this.look_ = 'model'; this.roof = false; this.home();
+    this.dispose(); this.event = event; this.v = v; this.seat = null; this.hover = this.hoverSeat = this.focus = null; this.mode = this.look_ = 'model'; this.roof = false; this.home();
     const L = this.L = LOOK[event.stage], sc = this.scene = new T.Scene(), shell = this.shell = sc.shell = new T.Group(); sc.add(shell);
     // Light for the event, and plain daylight for the model
     const own = this.own = new T.Group(), day = this.day = new T.Group(); sc.add(own, day);
@@ -368,8 +369,8 @@ export class SeatView {
   /** Show what each mode needs: a cutaway, price-coloured model, or the event as it looks on the night. */
   dress() {
     const m = this.look_ === 'model', L = this.L, i = this.info, sc = this.scene; if (!sc) return;
-    this.own.visible = !m; this.day.visible = m; this.shell.visible = !m || this.roof; this.tags.visible = m && !this.roof; this.floors.visible = m;
-    this.pin.visible = m && !this.roof && !!this.seat;
+    this.own.visible = !m; this.day.visible = m; this.shell.visible = !m || this.roof; this.tags.visible = m && !this.roof && !this.focus; if (this.rows) this.rows.visible = m && !this.roof; for (const f of this.slabs) f.visible = f.sec !== this.focus; this.floors.visible = m;
+    this.pin.visible = m && !this.roof && !!this.seat && (!this.focus || !!i?.mine.has(this.seat.id));
     if (this.seat) this.pin.position.set(this.seat.x, this.seat.y + 1, this.seat.z);
     sc.background = C(m ? i?.back || '#efe4f3' : L.sky); sc.fog = !m && this.v.key === 'stadium' ? new T.Fog(L.sky, 120, 420) : null;
     this.built.standMat.color.set(m ? i?.concrete || '#d5ccda' : L.stand); this.built.wallMat.color.set(m ? i?.wall || '#bfb3c6' : L.wall); this.site.ground.color.set(m ? i?.ground || '#dccfe2' : C(L.stand));
@@ -378,8 +379,8 @@ export class SeatView {
   paint() {
     const m = this.look_ === 'model', i = this.info, s = this.seats, plain = C(this.L.seat);
     if (m && i) {
-      const bands = i.bands.map(C), pale = C(i.concrete), shade = bands.map(b => b.clone().lerp(pale, .35)), gone = bands.map(b => b.clone().lerp(pale, .5)), sold = C(i.sold), hot = C('#ff5436'), n = this.v.seats.length;
-      this.v.seats.forEach((x, k) => s.setColorAt(k, i.mine.has(x.id) || x.sec === this.hover ? hot : x.sec.price > i.max ? sold : i.taken.has(k) ? gone[x.sec.band] : bands[x.sec.band]));
+      const bands = i.bands.map(C), pale = C(i.concrete), shade = bands.map(b => b.clone().lerp(pale, .35)), gone = bands.map(b => b.clone().lerp(pale, .5)), sold = C(i.sold), hot = C('#ff5436'), warm = C('#ffb199'), free = C('#8a4bd6'), n = this.v.seats.length;
+      this.v.seats.forEach((x, k) => s.setColorAt(k, i.mine.has(x.id) || x.sec === this.hover ? hot : x === this.hoverSeat ? warm : x.sec.price > i.max || (i.taken.has(k) && x.sec === this.focus) ? sold : i.taken.has(k) ? gone[x.sec.band] : x.sec === this.focus ? free : bands[x.sec.band]));
       for (const f of this.slabs) f.material.color.copy(f.sec === this.hover ? hot : f.sec.price > i.max ? sold : shade[f.sec.band]);
       for (let k = n; k < s.count; k++) s.setColorAt(k, sold);
     } else for (let k = 0; k < s.count; k++) s.setColorAt(k, plain);
@@ -392,6 +393,7 @@ export class SeatView {
   pose() {
     const o = new T.Object3D(), k = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
     if (this.mode === 'model' || !this.seat) {
+      if (this.focus) return this.closeUp(k);
       const { back } = outer(this.v), c = new T.Vector3(...FLAT(this.v)), size = this.v.key === 'theatre' ? 24 : this.v.hx + back;
       const d = size * 2.6 / Math.min(1.15, k) * this.reach, e = new T.Vector3(Math.sin(this.turn) * Math.cos(this.tilt), Math.sin(this.tilt), Math.cos(this.turn) * Math.cos(this.tilt)).multiplyScalar(d).add(c);
       const cam = new T.PerspectiveCamera(); cam.position.copy(e); cam.lookAt(c);
@@ -403,6 +405,31 @@ export class SeatView {
     o.rotation.set(Math.max(-1.4, Math.min(1.2, Math.atan2(dy, Math.hypot(dx, dz)) + this.pitch)), Math.atan2(-dx, -dz) + this.yaw, 0, 'YXZ');
     return { p: o.position, q: o.quaternion, fov: this.fov, near: .08, far: 500 };
   }
+  /** In front of and above the focused section, square to its rows. */
+  closeUp(k) {
+    const s = this.focus, { tier: t, chunk: c } = s, H = t.rows * t.depth, W = c.len(t.d0 + H), lean = this.v.key === 'theatre' ? 1.12 : .9, tan = Math.tan(23 * Math.PI / 180);
+    const d = (Math.max(W * .54 / (tan * k), H * .6 / tan) + H * .3) * this.reach, [mx, mz] = c.pos(.5, t.d0 + H / 2), a = s.mid.yaw + Math.PI, hx = Math.sin(a), hz = Math.cos(a);
+    this.panX = Math.max(-W / 2, Math.min(W / 2, this.panX)); this.panY = Math.max(-H / 2, Math.min(H / 2, this.panY)); this.dist = d;
+    const at_ = new T.Vector3(mx + hz * this.panX - hx * this.panY, t.y0 + t.rows * t.rise / 2 + .5 + this.panY * t.rise / t.depth, mz - hx * this.panX - hz * this.panY);
+    const cam = new T.PerspectiveCamera(); cam.position.set(hx * Math.cos(lean), Math.sin(lean), hz * Math.cos(lean)).multiplyScalar(d).add(at_); cam.lookAt(at_);
+    return { p: cam.position, q: cam.quaternion, fov: 46, near: .5, far: 700 };
+  }
+  /** Close in on a section to pick seats, or pass null for the whole venue. While in a seat, this only sets what the model shows next. */
+  focusOn(sec) {
+    if (this.focus !== sec) {
+      this.focus = sec; this.hover = this.hoverSeat = null; this.panX = this.panY = 0; this.reach = 1; this.roof = false;
+      if (this.rows) { this.rows.traverse(o => { o.material?.map?.dispose(); o.material?.dispose(); }); this.scene.remove(this.rows); this.rows = null; }
+      if (sec) {
+        this.rows = new T.Group(); this.scene.add(this.rows);
+        for (const row of sec.rows) for (const [e, n] of [[row[0], row[1]], [row.at(-1), row.at(-2)]]) {
+          const tex = canvasTex(64, 64, x => { x.fillStyle = '#fff'; x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fill(); x.fillStyle = '#210b26'; x.textAlign = 'center'; x.font = '700 38px Figtree, sans-serif'; x.fillText(e.id.split('-')[1], 32, 46); });
+          const tag = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false })); tag.position.set(e.x + (e.x - n.x) * 1.2, e.y + .7, e.z + (e.z - n.z) * 1.2); tag.scale.setScalar(.55); this.rows.add(tag);
+        }
+      }
+      this.pin.scale.setScalar(sec ? .32 * { arena: 1, stadium: .72, theatre: 1.6 }[this.v.key] : 1); this.dress();
+    }
+    if (this.mode === 'model') this.fly_();
+  }
   /** Fly from the current view to where pose() now says to be. */
   fly_() {
     cancelAnimationFrame(this.fly); this.busy = null;
@@ -412,7 +439,7 @@ export class SeatView {
     const step = now => {
       const t = Math.min(1, (now - t0) / ms), k = t * t * (3 - 2 * t);
       if (t >= when) arrive();
-      this.busy = t < 1 ? { p: from.p.clone().lerp(to.p, k), q: from.q.clone().slerp(to.q, k), fov: from.fov + (to.fov - from.fov) * k, near: change ? .4 : .08, far: 1200 } : null;
+      this.busy = t < 1 ? { p: from.p.clone().lerp(to.p, k), q: from.q.clone().slerp(to.q, k), fov: from.fov + (to.fov - from.fov) * k, near: Math.min(from.near, to.near), far: 1200 } : null;
       if (this.busy) this.busy.p.y += Math.sin(Math.PI * k) * lift;
       this.render(); if (t < 1) this.fly = requestAnimationFrame(step);
     };
@@ -421,7 +448,7 @@ export class SeatView {
   /** Mark a seat; in the model this only moves the pin. */
   mark(s) {
     if (this.seat === s) return; this.seat = s;
-    this.pin.position.set(s.x, s.y + 1, s.z); this.pin.visible = this.look_ === 'model' && !this.roof; this.draw();
+    this.pin.position.set(s.x, s.y + 1, s.z); this.pin.visible = this.look_ === 'model' && !this.roof && !this.focus; this.draw();
   }
   /** Fly to a seat and face the action. */
   go(s) { this.mark(s); this.yaw = this.pitch = 0; this.fov = 62; this.mode = 'seat'; this.setHover(null); this.fly_(); }
@@ -439,19 +466,29 @@ export class SeatView {
   }
   zoom(f) { if (this.mode === 'model') this.reach = Math.max(.3, Math.min(1.5, this.reach * f)); else this.fov = Math.max(14, Math.min(85, this.fov * f)); this.draw(); }
   look(dx, dy) {
-    if (this.mode === 'model') { this.turn -= dx * 2.2; this.tilt = Math.max(.08, Math.min(1.5, this.tilt + dy * 2.2)); }
+    if (this.mode === 'model' && this.focus) { this.panX -= dx * this.dist; this.panY += dy * this.dist; }
+    else if (this.mode === 'model') { this.turn -= dx * 2.2; this.tilt = Math.max(.08, Math.min(1.5, this.tilt + dy * 2.2)); }
     else { this.yaw += dx; this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + dy)); }
     this.draw();
   }
   reset() { this.home(); this.draw(); }
-  /** The open section under a pointer event, if any. */
+  /** What is under a pointer event: [section, seat or null], or null. */
   under(e) {
     if (this.mode !== 'model' || this.roof || this.busy || !this.scene) return null;
     const b = this.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), this.cam);
-    return this.ray.intersectObjects(this.slabs, false)[0]?.object.sec || null;
+    if (this.focus) { // the seat nearest the pointer, with a little slack for fingers
+      let best = null, near = .2, p = new T.Vector3();
+      for (const s of this.focus.seats) { const d = this.ray.ray.distanceSqToPoint(p.set(s.x + Math.sin(s.yaw) * .1, s.y + .6, s.z + Math.cos(s.yaw) * .1)); if (d < near) { near = d; best = s; } }
+      if (best) return [this.focus, best];
+    }
+    const sec = this.ray.intersectObjects(this.slabs.filter(m => m.sec !== this.focus), false)[0]?.object.sec;
+    return sec ? [sec, null] : null;
   }
-  setHover(s) { if (s === this.hover) return; this.hover = s; if (this.look_ === 'model') { this.paint(); this.draw(); } this.onHover?.(s); }
+  setHover(on) {
+    const [sec, seat] = on || [null, null], whole = seat ? null : sec; if (whole === this.hover && seat === this.hoverSeat) return;
+    this.hover = whole; this.hoverSeat = seat; if (this.look_ === 'model') { this.paint(); this.draw(); } this.onHover?.(sec, seat);
+  }
   controls() {
     const c = this.canvas, pts = new Map(); let gap = 0, moved = 0;
     const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -460,11 +497,11 @@ export class SeatView {
       const p = pts.get(e.pointerId);
       if (!p) { if (e.pointerType === 'mouse') { const s = this.under(e); this.setHover(s); c.style.cursor = s ? 'pointer' : ''; } return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
-      if (moved < 6) return;
+      if (moved < 8) return;
       if (pts.size === 2) { const g = spread(); if (g > 0 && gap > 0) this.zoom(gap / g); gap = g; }
       else { const k = this.cam.fov * Math.PI / 180 / c.clientHeight; this.look(dx * k, dy * k); }
     });
-    c.addEventListener('pointerup', e => { pts.delete(e.pointerId); if (moved < 6 && !pts.size) { const s = this.under(e); if (s) this.onPick?.(s); } });
+    c.addEventListener('pointerup', e => { pts.delete(e.pointerId); if (moved < 8 && !pts.size) { const on = this.under(e); if (on) this.onPick?.(...on); } });
     c.addEventListener('pointercancel', e => pts.delete(e.pointerId));
     c.addEventListener('pointerleave', () => { if (!pts.size) this.setHover(null); });
     c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .0025)); }, { passive: false });
@@ -477,6 +514,6 @@ export class SeatView {
   dispose() {
     cancelAnimationFrame(this.fly); cancelAnimationFrame(this.q); this.busy = this.now = null;
     const drop = o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } o.dispose?.(); };
-    this.scene?.traverse(drop); this.scene = null; this.event = null;
+    this.scene?.traverse(drop); this.rows = null; this.scene = null; this.event = null;
   }
 }
