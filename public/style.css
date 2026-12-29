@@ -75,7 +75,7 @@ button:hover{border-color:var(--soft)}
 .sec.off{cursor:default;opacity:.35}.shut{fill:none;stroke:var(--line)}.play{fill:var(--wash);stroke:var(--line)}.lbl{fill:var(--soft)}
 .seat{cursor:pointer}.seat.no{cursor:not-allowed}.seat.no circle{stroke:var(--line)}.seat.on circle{fill:var(--hot);stroke:var(--ink)}.seat.see circle{stroke:var(--ink)}
 .seat:focus{outline:none}.seat:focus-visible circle,.seat:hover:not(.no) circle{stroke:var(--hot)}
-#key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--soft)}#key span{display:inline-flex;gap:6px;align-items:center}#key i{width:14px;height:14px;border-radius:4px}
+#key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--soft)}#key span{display:inline-flex;gap:6px;align-items:center}#key i{width:14px;height:14px;border-radius:4px}#key[hidden]{display:none}
 .tray{position:sticky;bottom:0;z-index:2;background:var(--deep);color:#fff;padding:12px max(16px,2.5vw);display:flex;gap:12px 20px;align-items:center;justify-content:space-between}
 #chips{display:flex;gap:8px;overflow-x:auto;padding:3px}.chip{flex:none;display:flex;background:#ffffff1f;border-radius:8px}.chip.see{background:#fff;color:#210b26}
 .chip button{background:none;border:0;color:inherit;padding:0 12px;white-space:nowrap}.chip button+button{padding:0 12px 0 4px}

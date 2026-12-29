@@ -68,7 +68,7 @@ async function showEvent(e) {
   try { await refresh(); } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
   if (event !== e) return;
   try {
-    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.onFocus = moveTo; view.onVeil = o => { $('veil').style.opacity = o; }; view.load(e, venue, e.place); view.resize(); $('v-load').hidden = true;
+    view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.onFocus = moveTo; view.onRoof = caption; view.onVeil = o => { $('veil').style.opacity = o; }; view.load(e, venue, e.place); view.resize(); $('v-load').hidden = true;
   } catch (x) { console.error(x); view = null; $('v-load').textContent = 'This browser can’t show the 3D view. You can still choose seats.'; }
   const first = mine.length ? venue.byId.get(mine[0]) : bestSeats(venue, taken, 2, hi)?.[0] || venue.seats[0];
   seen = first; view?.mark(first); caption(); drawMap(); drawTray();
@@ -86,6 +86,7 @@ function caption(seat) {
   const model = !view || view.mode === 'model'; seated(!model);
   $('v-model').setAttribute('aria-pressed', model); $('v-seatview').setAttribute('aria-pressed', !model);
   $('v-roof').hidden = !model || !!view?.focus || venue.key === 'theatre';
+  $('v-price').hidden = !model || !view?.nba || !!view.roof; $('v-price').setAttribute('aria-pressed', !!view?.prices); $('v-price').textContent = view?.prices ? 'Hide prices' : 'Show prices'; $('key').hidden = !!view?.nba && !view.prices;
   $('v-roof').setAttribute('aria-pressed', !!view?.roof); $('v-roof').textContent = view?.roof ? 'Show seats' : 'Show outside';
   $('v-tip').textContent = model ? 'Drag to turn, scroll or pinch to zoom' : 'Drag to look around';
   const picked = mine.includes(seen.id), ref = `row ${seen.row}, seat ${seen.k + 1}`;
@@ -296,6 +297,7 @@ addEventListener('popstate', () => { if (sitting && event) toModel(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && sitting && !$('checkout').open) { e.preventDefault(); leaveSeat(); } });
 $('v-model').onclick = toModel; $('v-seatview').onclick = () => { if (seen) look(seen); };
 $('v-roof').onclick = () => { view?.setRoof(!view.roof); caption(); };
+$('v-price').onclick = () => { view?.setPrices(!view.prices); caption(); };
 $('z-in').onclick = () => view?.zoom(.75); $('z-out').onclick = () => view?.zoom(1.33); $('z-reset').onclick = () => view?.reset();
 $('g-team').innerHTML = '<option value="">All arenas</option>' + Object.entries(ARENAS).sort((a, b) => a[1].team < b[1].team ? -1 : 1).map(([k, a]) => `<option value="${k}">${esc(a.team)}, ${esc(a.arena)}</option>`).join('');
 $('g-team').onchange = e => { location.hash = e.target.value || 'home'; };

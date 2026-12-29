@@ -48,7 +48,9 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | `public/usmap.js` | The map, already projected (US Census Bureau and Natural Earth outlines, via us-atlas and world-atlas) |
 | `public/catalog.js` | Turns the schedule into events; sample prices, hold length, seats per order |
 | `public/venues.js` | Geometry of every venue. The 3D model, prices and server all use it |
-| `public/scene.js` | The 3D view (three.js) |
+| `public/looks.js` | How each arena looks: wall materials, roof shape, scoreboard, court, championship years, special features |
+| `public/arena.js` | Draws that: the building outside, and the court, lights, scoreboard and banners inside |
+| `public/scene.js` | The 3D view (three.js): stands, seats, cameras, picking |
 | `public/app.js`, `store.js` | The interface, and its link to the API |
 
 **No double selling.** Each held or sold seat is a row keyed on (event, seat), so the database refuses a second one.
@@ -57,9 +59,10 @@ Holds last 8 minutes from the first seat. Prices are always worked out on the se
 **Arenas.** `plans.js` holds each arena's levels, section numbers, row counts and centre-court sections, taken from published seating guides
 (mainly RateYourSeats, TickPick, TicketIQ and FromThisSeat). Its `est` notes list what those guides don't say and had to be estimated.
 `venues.js` builds the bowl from that, and fits only seat width, aisle width and how far the bowl stands back to the arena's capacity.
-Each bowl lands within 8% of the real capacity. Outside, every arena has its real footprint and neighbours from OpenStreetMap, with heights where recorded.
+Each bowl lands within 8% of the real capacity. Outside, the podium of each arena is its real footprint from OpenStreetMap, with heights where recorded.
+The hall above it, the materials, roofs, courts and scoreboards are an artist's impression (`looks.js`), not a survey, and carry no team logos.
 Not modelled: exact rake and sightlines, sections with fewer rows than their level, suites as seats, Miami's 400 level, Madison Square Garden's Chase Bridges,
-the Intuit Dome's Wall as a single block, and real facades. Exact copies need each arena's own drawings.
+and the Intuit Dome's Wall as a single block. Exact copies need each arena's own drawings.
 Changing an arena's rows changes its seat ids, so don't do that once real tickets are sold.
 The layouts for concerts, soccer, hockey and a theatre are still in `venues.js` and `scene.js`, unused for now.
 

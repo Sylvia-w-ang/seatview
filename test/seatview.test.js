@@ -6,6 +6,7 @@ import { ARENAS } from '../public/arenas.js';
 import { SPOTS } from '../public/usmap.js';
 import { BUILDINGS } from '../public/buildings.js';
 import { PLANS } from '../public/plans.js';
+import { LOOKS } from '../public/looks.js';
 import { buildVenue, bestSeats } from '../public/venues.js';
 import { readFileSync } from 'node:fs';
 import { stamped } from '../stamp.js';
@@ -80,6 +81,12 @@ test('the published centre sections face centre court, and sections run clockwis
     }));
     const s = v.sections.find(s => s.tier === v.tiers[1] && s.chunk.place === 'side' && s.seats[0].z > 0); assert.ok(s.rows[0][0].x > s.rows[0].at(-1).x, e.at);
   }
+});
+
+test('every arena has a look of its own', () => {
+  assert.deepEqual(Object.keys(LOOKS).sort(), Object.keys(ARENAS).sort());
+  for (const [k, l] of Object.entries(LOOKS)) { const tops = l.walls.map(w => w[2]); assert.ok(tops.at(-1) === 1 && tops.every((t, i) => !i || t > tops[i - 1]), k); }
+  assert.equal(new Set(Object.values(LOOKS).map(l => JSON.stringify([l.walls, l.roof]))).size, 30);
 });
 
 test('best seats are adjacent, free and within budget', () => {

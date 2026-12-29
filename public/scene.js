@@ -1,16 +1,17 @@
 // The view from a seat: builds each venue in three.js from the same geometry as the seat map.
 import * as T from './vendor/three.module.min.js';
 import { BUILDINGS } from './buildings.js';
+import { building, interior, ribbonTex, suiteTex } from './arena.js';
 
-const C = c => new T.Color(c);
-const lam = (color, o = {}) => new T.MeshLambertMaterial({ color, ...o });
-const glow = (color, o = {}) => new T.MeshBasicMaterial({ color, ...o });
+export const C = c => new T.Color(c);
+export const lam = (color, o = {}) => new T.MeshLambertMaterial({ color, ...o });
+export const glow = (color, o = {}) => new T.MeshBasicMaterial({ color, ...o });
 
-function add(g, geo, mat, x = 0, y = 0, z = 0, f) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); f?.(m); g.add(m); return m; }
-const box = (g, w, h, d, mat, x, y, z, f) => add(g, new T.BoxGeometry(w, h, d), mat, x, y, z, f);
+export function add(g, geo, mat, x = 0, y = 0, z = 0, f) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); f?.(m); g.add(m); return m; }
+export const box = (g, w, h, d, mat, x, y, z, f) => add(g, new T.BoxGeometry(w, h, d), mat, x, y, z, f);
 
 /** Join simple geometries, giving each a vertex colour. */
-function join(parts) {
+export function join(parts) {
   const pos = [], nor = [], col = [];
   for (const [geo, color] of parts) {
     const g = geo.index ? geo.toNonIndexed() : geo, c = C(color);
@@ -23,19 +24,19 @@ function join(parts) {
   out.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   return out;
 }
-const at = (geo, x, y, z) => geo.translate(x, y, z);
+export const at = (geo, x, y, z) => geo.translate(x, y, z);
 
-function canvasTex(w, h, draw) {
+export function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-const fit = (x, text, max, size, weight = 800) => {
+export const fit = (x, text, max, size, weight = 800) => {
   do x.font = `${weight} ${size}px "Big Shoulders Display", Impact, sans-serif`; while (x.measureText(text).width > max && (size -= 4) > 10);
 };
 
 const LOOK = {
   hockey: { sky: '#15161c', hemi: 2.1, sun: 1.5, stand: '#4a4b55', seat: '#7d1522', wall: '#22232b' },
-  basketball: { sky: '#17130f', hemi: 1.9, sun: 1.5, stand: '#4d4741', seat: '#8a5410', wall: '#28221c' },
+  basketball: { sky: '#08080b', hemi: .75, sun: .35, stand: '#6a6a72', seat: '#8a5410', wall: '#2a2a31' },
   'arena-concert': { sky: '#0d0714', hemi: .75, sun: .7, stand: '#3d3548', seat: '#51426a', wall: '#1a1124', tint: 1 },
   soccer: { sky: '#9cc9ea', hemi: 2.4, sun: 2.4, stand: '#a9abb0', seat: '#2450b8', wall: '#8b9099' },
   'stadium-concert': { sky: '#4b2b57', hemi: 1.1, sun: .8, stand: '#5a4a60', seat: '#7a4a52', wall: '#3c2a45', tint: 1 },
@@ -45,7 +46,8 @@ const LOOK = {
 /** Seats in the team's main colour, kept dark enough for a lit arena and never pure black. */
 const seatColor = e => { const c = C(e.home), h = c.getHSL({}); return c.setHSL(h.h, Math.min(h.s, .75), Math.max(.13, Math.min(.27, h.l))); };
 /** Concrete steps, front walls and an outer wall, following every section's real curve. */
-function stands(v, L, accent, shell) {
+function stands(v, L, accent, shell, e) {
+  const nba = e?.trim;
   const g = new T.Group(), pos = [], wall = [], upper = [], glass = [], suites = [], fronts = new Map(v.tiers.map(t => [t, [[], []]]));
   const quad = (out, a, b, c, d) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
   const strip = (out, c, d0, y0, d1, y1) => {
@@ -67,7 +69,7 @@ function stands(v, L, accent, shell) {
     if (t.y0 >= .5) {
       const hang = t.y0 > 4 ? 1 : t.y0;
       strip(fronts.get(t)[0], c, front, t.y0 - hang, front, t.y0 + .7);
-      if (t.y0 > 4) strip(fronts.get(t)[1], c, front - .06, t.y0 - .75, front - .06, t.y0 - .15);
+      if (t.y0 > 4 && !nba) strip(fronts.get(t)[1], c, front - .06, t.y0 - .75, front - .06, t.y0 - .15);
     }
     if (t === v.tiers.at(-1)) {
       strip(wall, c, back, 0, back, top + 1.2);
@@ -76,7 +78,7 @@ function stands(v, L, accent, shell) {
     }
     else if (v.key !== 'theatre' && t.y0 >= .5) { // concourse and suites behind this level
       strip(wall, c, back, top - t.rise, back, next.y0 + .2); strip(pos, c, back, next.y0 - .05, next.d0 - next.depth / 2, next.y0 - .05);
-      for (let i = 0; i < t.suites; i++) { const y = next.y0 - .9 - (t.suites - i) * 3.3; strip(suites, c, back - .06, y + 1, back - .06, y + 2.9); }
+      if (!nba) for (let i = 0; i < t.suites; i++) { const y = next.y0 - .9 - (t.suites - i) * 3.3; strip(suites, c, back - .06, y + 1, back - .06, y + 2.9); }
     }
   }
   for (const { tier: t, chunk: c } of v.gaps || []) { // a stretch of this level without seats: a deck, open to the court
@@ -91,13 +93,38 @@ function stands(v, L, accent, shell) {
   g.standMat = lam(L.stand, { side: T.DoubleSide }); g.wallMat = lam(L.wall, { side: T.DoubleSide });
   mesh(pos, g.standMat); mesh(wall, g.wallMat);
   if (upper.length) mesh(upper, g.wallMat, shell);
-  if (glass.length) mesh(glass, lam('#7fb0c4', { side: T.DoubleSide, emissive: '#1d3f4d' }));
+  if (glass.length && !nba) mesh(glass, lam('#7fb0c4', { side: T.DoubleSide, emissive: '#1d3f4d' }));
   if (suites.length) mesh(suites, lam('#d9b98a', { side: T.DoubleSide, emissive: '#5c4320' }));
   const trim = v.key === 'theatre' ? lam('#c79a4b', { side: T.DoubleSide }) : glow(accent, { side: T.DoubleSide });
+  if (nba) details(g, v, e, shell);
   g.fronts = v.tiers.map(t => { const o = new T.Group(), [a, b] = fronts.get(t); if (a.length) mesh(a, g.wallMat, o); if (b.length) mesh(b, trim, o); o.tier = t; g.add(o); return o; });
   return g;
 }
 
+/** Light boards, glass rails, suites, stairs and section numbers for an NBA arena. */
+function details(g, v, e, shell) {
+  const band = (list, d, y0, y1, scale, off = 0) => { // a strip along these sections, with u in metres / scale
+    const p = [], uv = []; let u = 0; for (const c of list) { const n = 6, L = c.len(d); for (let i = 0; i < n; i++) { const a = c.pos(i / n, d), b = c.pos((i + 1) / n, d), u0 = -(u + L * i / n) / scale + off, u1 = -(u + L * (i + 1) / n) / scale + off; p.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1]); uv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1); } u += L; }
+    const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(p, 3)); b.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); b.computeVertexNormals(); return b; };
+  g.ribbons = []; const rib = ribbonTex(e), suite = suiteTex(), stairs = [], lines = [], signs = [];
+  const all = [...v.sections, ...v.gaps], gold = lam('#fff', { map: suite, emissive: '#fff', emissiveMap: suite, emissiveIntensity: .75, side: T.DoubleSide }), led = new T.MeshBasicMaterial({ map: rib, side: T.DoubleSide, toneMapped: false }), glass = lam('#cfe6ee', { transparent: true, opacity: .16, side: T.DoubleSide, depthWrite: false }), rail = lam('#c9ccd2', { side: T.DoubleSide });
+  g.ribbons.push(rib);
+  v.tiers.forEach((t, k) => { if (!k) return;
+    const list = all.filter(s => s.tier === t).map(s => s.chunk), front = t.d0 - t.depth / 2, back = front + t.rows * t.depth, top = t.y0 + t.rows * t.rise, next = v.tiers[k + 1], o = (geo, mat) => g.add(new T.Mesh(geo, mat));
+    if (t.y0 > 3) { o(band(list, front - .08, t.y0 - .95, t.y0 + .05, 32), led); o(band(list, front - .02, t.y0 + .7, t.y0 + 1.1, 4), glass); o(band(list, front - .04, t.y0 + 1.1, t.y0 + 1.15, 4), rail); }
+    if (next) for (let i = 0; i < t.suites; i++) { const y = next.y0 - .95 - (t.suites - i) * 3.3; o(band(list, back - .06, y + .85, y + 3, 32), gold); o(band(list, back - .12, y + .55, y + .85, 4), lam('#121216', { side: T.DoubleSide })); }
+    if (!next) shell.add(new T.Mesh(band(list, back - .08, top + 5.4, top + 6.5, 32, .3), led)); // the board along the top of the bowl
+  });
+  for (const s of v.sections) { const { tier: t, chunk: c } = s; if (t === v.tiers[0]) continue; const front = t.d0 - t.depth / 2;
+    for (let r = 0; r < t.rows; r++) for (const half of [0, 1]) { const d = front + (r + half * .5) * t.depth, [x, z] = c.pos(0, d), [X, Z] = c.pos(0, d + 1); stairs.push([x, t.y0 + r * t.rise + half * t.rise / 2, z, Math.atan2(X - x, Z - z), half ? t.rise / 2 : .02, t.depth / 2]); }
+    const w = 2.2, d = front + t.rows * t.depth - .12, [x, z] = c.pos(.5, d), yaw = c.face ? c.face(.5, d) : 0; signs.push([s.id, x, t.y0 + t.rows * t.rise + (t === v.tiers.at(-1) ? .75 : .45), z, yaw, w]); }
+  const step = new T.InstancedMesh(at(new T.BoxGeometry(1.05, 1, 1), 0, .5, .5), lam('#8b8b94'), stairs.length), nose = new T.InstancedMesh(at(new T.BoxGeometry(1.05, .03, .06), 0, 0, .03), glow('#ffe9ad'), stairs.length), q = new T.Quaternion(), m = new T.Matrix4();
+  stairs.forEach(([x, y, z, a, h, d], i) => { q.setFromAxisAngle(UP, a); step.setMatrixAt(i, m.compose(new T.Vector3(x, y, z), q, new T.Vector3(1, h, d))); nose.setMatrixAt(i, m.compose(new T.Vector3(x, y + h + .01, z), q, new T.Vector3(1, 1, 1))); }); g.add(step, nose);
+  // Section numbers, all from one picture
+  const cols = 10, rows = Math.ceil(signs.length / cols), tex = canvasTex(1280, rows * 64, x => { x.textAlign = 'center'; signs.forEach(([id], i) => { const X = i % cols * 128, Y = Math.floor(i / cols) * 64; x.fillStyle = '#0e0e13'; x.fillRect(X, Y, 128, 64); x.fillStyle = '#fff'; fit(x, id, 112, 56); x.fillText(id, X + 64, Y + 51); }); }), p = [], uv = [];
+  signs.forEach(([, x, y, z, a, w], i) => { const c = Math.cos(a), s = Math.sin(a), h = w / 4, L = [x + c * w / 2, z - s * w / 2], R = [x - c * w / 2, z + s * w / 2], u = i % cols / cols, V = 1 - (Math.floor(i / cols) + 1) / rows; p.push(L[0], y - h, L[1], R[0], y - h, R[1], R[0], y + h, R[1], L[0], y - h, L[1], R[0], y + h, R[1], L[0], y + h, L[1]); const u1 = u + 1 / cols, V1 = V + 1 / rows; uv.push(u, V, u1, V, u1, V1, u, V, u1, V1, u, V1); });
+  const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(p, 3)); b.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.add(new T.Mesh(b, new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide, toneMapped: false })));
+}
 const M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(1, 1, 1), UP = new T.Vector3(0, 1, 0);
 function place(mesh, i, s) { mesh.setMatrixAt(i, M.compose(P.set(s.x, s.y, s.z), Q.setFromAxisAngle(UP, s.yaw), S)); }
 function surface(g, w, d, margin, scale, draw) {
@@ -109,7 +136,7 @@ const stroke = (x, color, w) => { x.strokeStyle = color; x.lineWidth = w; };
 const L_ = (x, a, b, c, d) => { x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); };
 const O_ = (x, a, b, r, s = 0, e = 7) => { x.beginPath(); x.arc(a, b, r, s, Math.min(e, s + Math.PI * 2)); x.stroke(); };
 
-const roofY = v => outer(v).top + 8.1;
+export const roofY = v => outer(v).top + 8.1;
 function scoreboard(g, e, y = 27) {
   const [h, a] = e.names || e.title.split(' vs ');
   const face = canvasTex(640, 400, (x, w, H) => {
@@ -128,7 +155,7 @@ function scoreboard(g, e, y = 27) {
 }
 const outer = v => { const t = v.tiers.at(-1); return { back: t.d0 + (t.rows - .5) * t.depth, top: t.y0 + t.rows * t.rise + 1.2 }; };
 /** The outline of the building, `off` metres outside its back wall, as [x, z] points in order. */
-function outline(v, off = 0) {
+export function outline(v, off = 0) {
   const { back } = outer(v), out = [];
   for (const { tier, chunk: c } of v.sections) if (tier === v.tiers.at(-1)) for (let i = 0; i < 6; i++) out.push(c.pos(i / 6, back + off));
   return out;
@@ -158,33 +185,6 @@ function canopy(g, v) {
   skin(g, [[outline(v, 1.5), top + 3], [outline(v, -5), top + 6], [outline(v, -13), top + 7.5]], white);
   skin(g, [[outline(v, -13), top + 7.5], [outline(v, -13), top + 6.7]], glow('#fffbe8', { side: T.DoubleSide }));
   outline(v, 1).forEach(([x, z], i) => { if (i % 3 === 0) box(g, .4, 4, .4, white, x, top + 1.4, z); });
-}
-/** The arena's real footprint and neighbours (buildings.js). `cut` is what the open model shows; `full` is the whole building. */
-function realSite(g, v, b, name, accent) {
-  const pts = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
-  const inside = ([x, z], p) => { let c = false; p.forEach(([a, b], i) => { const [d, e] = p.at(i - 1); if ((b > z) !== (e > z) && x < (d - a) * (z - b) / (e - b) + a) c = !c; }); return c; };
-  const solid = (p, h) => { const s = new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z))); return new T.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2); };
-  const white = lam('#f3f1f5', { side: T.DoubleSide }), rim = outline(v, 1.5), top = roofY(v), h = Math.max(b.h, top + .6);
-  let me = pts(b.p); for (let k = 0; k < 8 && rim.some(q => !inside(q, me)); k++) me = me.map(([x, z]) => [x * 1.02, z * 1.02]); // the odd one is a metre or two tight
-  g.size = Math.max(...me.map(q => Math.hypot(...q)));
-  const paving = lam('#fff'); add(g, new T.CylinderGeometry(205, 205, .6, 90), paving, 0, -.42, 0); g.ground = paving;
-  const cut = g.cut = new T.Group(), full = g.full = new T.Group(), near = g.near = new T.Group(); g.add(cut, full, near);
-  const base = []; me.forEach((a, i) => { const c = me.at(i - 1), L = Math.hypot(a[0] - c[0], a[1] - c[1]); if (L > .3) base.push([at(new T.BoxGeometry(L, 2.6, .5), 0, 1.2, 0).rotateY(-Math.atan2(a[1] - c[1], a[0] - c[0])).translate((a[0] + c[0]) / 2, 0, (a[1] + c[1]) / 2), '#ffffff']); });
-  add(cut, join(base), white); add(cut, solid(me, .1), lam('#cabfd1'), 0, -.1, 0);
-  // The whole building: walls with glass bands, and a roof round the dome
-  add(full, solid(me, h), white);
-  const bands = []; for (const [y0, y1] of [[2, 8], [h * .5, h * .5 + 3.5], [h - 7, h - 4.5]]) me.forEach((a, i) => { const c = me.at(i - 1), k = 1.004; bands.push(c[0] * k, y0, c[1] * k, a[0] * k, y0, a[1] * k, a[0] * k, y1, a[1] * k, c[0] * k, y0, c[1] * k, a[0] * k, y1, a[1] * k, c[0] * k, y1, c[1] * k); });
-  const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(bands, 3)); bg.computeVertexNormals(); add(full, bg, lam('#5f8ea2', { side: T.DoubleSide, emissive: '#16323d' }));
-  const sign = canvasTex(1024, 160, (x, w, H) => { x.fillStyle = accent; x.fillRect(0, 0, w, H); x.fillStyle = C(accent).getHSL({}).l > .55 ? '#17111a' : '#fff'; x.textAlign = 'center'; fit(x, name, w - 80, 130); x.fillText(name, w / 2, H * .8); });
-  add(full, new T.PlaneGeometry(46, 46 * 160 / 1024), glow('#fff', { map: sign }), 0, Math.max(top + 8.2, h + .4), 0, m => { m.rotation.x = -Math.PI / 2; });
-  // Name signs on the two longest walls that face different ways
-  const sides = me.map((a, i) => { const c = me.at(i - 1), L = Math.hypot(a[0] - c[0], a[1] - c[1]); let nx = (a[1] - c[1]) / L, nz = -(a[0] - c[0]) / L; const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]; if (inside([m[0] + nx, m[1] + nz], me)) { nx = -nx; nz = -nz; } return { L, nx, nz, m }; }).sort((a, b) => b.L - a.L), one = sides[0], two = sides.find(s => s.nx * one.nx + s.nz * one.nz < .5);
-  for (const s of [one, two]) if (s && s.L > 8) { const w = Math.min(34, s.L * .8); add(full, new T.PlaneGeometry(w, w * 160 / 1024), glow('#fff', { map: sign }), s.m[0] + s.nx * .9, h * .72, s.m[1] + s.nz * .9, m => { m.rotation.y = Math.atan2(s.nx, s.nz); }); }
-  const others = b.near.map(([H, ...a]) => ({ H: Math.min(H, 55), p: pts(a) }));
-  if (others.length) { const parts = others.map(o => [solid(o.p, o.H), '#e3dbe8']); add(near, join(parts), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })); }
-  const spots = []; me.forEach((a, i) => { const c = me.at(i - 1), L = Math.hypot(a[0] - c[0], a[1] - c[1]); for (let s = 6; s < L; s += 13) { const x = c[0] + (a[0] - c[0]) * s / L, z = c[1] + (a[1] - c[1]) * s / L, R = Math.hypot(x, z), q = [x * (1 + 10 / R), z * (1 + 10 / R)]; if (!inside(q, me) && !others.some(o => inside(q, o.p))) spots.push(q); } });
-  const leaf = new T.InstancedMesh(join([[at(new T.CylinderGeometry(.25, .35, 2.4, 5), 0, 1.2, 0), '#7a5a43'], [at(new T.IcosahedronGeometry(2, 1), 0, 4, 0), '#5f9a5a']]), new T.MeshLambertMaterial({ vertexColors: true }), spots.length);
-  spots.forEach(([x, z], i) => leaf.setMatrixAt(i, new T.Matrix4().compose(new T.Vector3(x, -.1, z), new T.Quaternion(), new T.Vector3(1, 1, 1).multiplyScalar(.8 + (i * 37 % 10) * .05)))); g.add(leaf);
 }
 /** What you see from outside: plaza, facade fins, entrances, name signs and trees. */
 function outside(g, v, name, accent) {
@@ -238,29 +238,7 @@ const BUILD = {
     add(g, new T.CylinderGeometry(.09, .09, .05, 12), lam('#111'), 0, .06, 0);
     roof(g.shell, v, L, roofY(v)); scoreboard(g.shell, e, roofY(v));
   },
-  basketball(g, v, e, L) {
-    box(g, 60, .02, 26, lam('#3a342e'), 0, 0, 0);
-    surface(g, 28, 15, 1.4, 40, (x, W, D) => {
-      x.fillStyle = '#d29a5b'; x.fillRect(-W / 2, -D / 2, W, D);
-      for (let i = -D / 2, k = 0; i < D / 2; i += .25, k++) { x.fillStyle = `rgba(90,45,10,${.05 + (k * 7 % 5) * .025})`; x.fillRect(-W / 2, i, W, .22); }
-      stroke(x, e.trim ? e.home : e.away, 1.4); x.strokeRect(-W / 2 + .7, -D / 2 + .7, W - 1.4, D - 1.4);
-      x.fillStyle = e.home; x.beginPath(); x.arc(0, 0, 1.8, 0, 7); x.fill();
-      stroke(x, '#fff', .06); x.strokeRect(-14, -7.5, 28, 15); L_(x, 0, -7.5, 0, 7.5); O_(x, 0, 0, 1.8);
-      for (const s of [-1, 1]) {
-        x.fillStyle = e.trim ? e.home : e.away; x.fillRect(s > 0 ? 8.2 : -14, -2.45, 5.8, 4.9); x.strokeRect(s > 0 ? 8.2 : -14, -2.45, 5.8, 4.9); O_(x, 8.2 * s, 0, 1.8);
-        const a = Math.acos(2.99 / 6.75) , cx = 12.42 * s, m = s > 0 ? Math.PI : 0, h = Math.asin(6.6 / 6.75);
-        O_(x, cx, 0, 6.75, m - h, m + h); for (const z of [-6.6, 6.6]) L_(x, 14 * s, z, cx - s * 1.41, z);
-      }
-    });
-    for (const s of [-1, 1]) {
-      const st = lam('#23232a'); box(g, .3, 3.2, .3, st, 15.6 * s, 1.6, 0); box(g, 2.6, .18, .18, st, 14.2 * s, 3.2, 0);
-      box(g, .05, 1.05, 1.8, lam('#eef4f7', { transparent: true, opacity: .55 }), 12.8 * s, 3.43, 0); box(g, .06, .45, .59, lam('#fff', { transparent: true, opacity: .8 }), 12.78 * s, 3.3, 0);
-      add(g, new T.TorusGeometry(.23, .02, 6, 20), lam('#f05a1a'), 12.42 * s, 3.05, 0, m => { m.rotation.x = Math.PI / 2; });
-      add(g, new T.CylinderGeometry(.23, .15, .42, 10, 3, true), glow('#fff', { wireframe: true, transparent: true, opacity: .6 }), 12.42 * s, 2.83, 0);
-    }
-    add(g, new T.IcosahedronGeometry(.13, 2), lam('#d9642a'), 0, .15, 0);
-    roof(g.shell, v, L, roofY(v)); scoreboard(g.shell, e, roofY(v));
-  },
+  basketball(g, v, e) { interior(g, v, e); },
   soccer(g, v, e) {
     canopy(g.shell, v);
     box(g, 118, .02, 80, lam('#4f8a3c'), 0, 0, 0);
@@ -317,7 +295,7 @@ function drums(g, x, y, z, color, s = 1) {
   for (const [a, h, b] of [[.2, 1.35, .8], [.2, 1.3, -.85], [-.1, 1, -1]]) { add(o, new T.CylinderGeometry(.28, .28, .015, 18), cy, a, h, b, m => { m.rotation.z = -.2; }); box(o, .03, h, .03, lam('#888'), a, h / 2, b); }
   add(o, new T.CylinderGeometry(.18, .18, .1, 14), lam('#30303a'), -.6, .5, -.1); box(o, .05, .5, .05, lam('#888'), -.6, .25, -.1);
 }
-function beams(g, list, opacity) {
+export function beams(g, list, opacity) {
   for (const [color, a, b, r] of list) {
     const A = new T.Vector3(...a), B = new T.Vector3(...b), len = A.distanceTo(B), geo = new T.CylinderGeometry(.12, r, len, 20, 1, true);
     add(g, geo, glow(color, { transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, 0, 0, m => {
@@ -369,7 +347,7 @@ export class SeatView {
     this.mode = this.look_ = 'model'; this.roof = false; this.info = null; this.aim = { x: 0, y: 0 }; this.lean = { x: 0, y: 0 }; this.tilted = { yaw: 0, pitch: 0 }; this.intro = 0; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.ray = new T.Raycaster(); this.home();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(canvas.parentElement);
-    this.controls();
+    this.controls(); canvas.addEventListener('pointerdown', () => { if (this.opening && this.roof) { this.setRoof(false); this.onRoof?.(); } }); // a press skips the opening
   }
   /** Put both cameras back to where they start. */
   home() { this.panX = this.panY = 0; this.yaw = this.pitch = 0; this.fov = 62; const hall = this.v?.key === 'theatre'; this.turn = hall ? 1.15 : .62; this.tilt = hall ? .85 : .66; this.reach = 1; }
@@ -377,6 +355,7 @@ export class SeatView {
     if (this.event === event) return;
     this.dispose(); this.event = event; this.v = v; this.seat = null; this.hoverSeat = this.focus = null; this.mode = this.look_ = 'model'; this.roof = false; this.home();
     const L = this.L = { ...LOOK[event.stage], ...(event.trim && { seat: seatColor(event) }) }, sc = this.scene = new T.Scene(), shell = this.shell = sc.shell = new T.Group(); sc.add(shell);
+    this.nba = !!BUILDINGS[event.at]; this.prices = false; this.r.toneMapping = this.nba ? T.NeutralToneMapping : T.NoToneMapping; this.r.toneMappingExposure = 1.05; this.r.shadowMap.enabled = this.nba; this.r.shadowMap.autoUpdate = false; this.r.shadowMap.type = T.PCFSoftShadowMap;
     // Light for the event, and plain daylight for the model
     const own = this.own = new T.Group(), day = this.day = new T.Group(); sc.add(own, day);
     own.add(new T.HemisphereLight('#ffffff', C(L.stand), L.hemi));
@@ -384,9 +363,14 @@ export class SeatView {
     sun.position.set(...(L.tint ? [-60, 45, 10] : [30, 80, 45])); own.add(sun);
     if (L.tint) { const f = new T.DirectionalLight('#fff', .9); f.position.set(50, 40, 0); own.add(f); }
     day.add(new T.HemisphereLight('#ffffff', '#b9a9c2', 1.6)); const s1 = new T.DirectionalLight('#fff4e6', 1.6); s1.position.set(50, 90, 70); day.add(s1);
-    this.built = stands(v, L, event.home, shell); sc.add(this.built);
-    BUILD[event.stage](sc, v, event, L); this.site = new T.Group(); (BUILDINGS[event.at] ? realSite(this.site, v, BUILDINGS[event.at], venueName, event.home) : outside(this.site, v, venueName, event.home)); sc.add(this.site); if (this.site.roofSign) shell.add(this.site.roofSign);
-    const chair = join([[at(new T.BoxGeometry(.46, .07, .42), 0, .42, 0), '#fff'], [at(new T.BoxGeometry(.46, .5, .06), 0, .68, .24), '#ddd']]);
+    if (this.nba) { // evening sun outside; inside, the court under its lights and the stands falling into shade
+      day.children[0].color.set('#d3daff'); day.children[0].groundColor.set('#5b4a5e'); day.children[0].intensity = 1.15; s1.color.set('#fff0dc'); s1.intensity = 2.6; s1.position.set(120, 95, 110); s1.castShadow = true; Object.assign(s1.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 20, far: 420 }); s1.shadow.mapSize.set(2048, 2048); s1.shadow.bias = -.0008; s1.shadow.normalBias = .6;
+      const pm = new T.PMREMGenerator(this.r), dusk = canvasTex(256, 128, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#4a4b86'); g.addColorStop(.3, '#a57ca6'); g.addColorStop(.47, '#ffd9ae'); g.addColorStop(.52, '#8a7484'); g.addColorStop(1, '#4b4656'); x.fillStyle = g; x.fillRect(0, 0, w, h); }); dusk.mapping = T.EquirectangularReflectionMapping; this.env = pm.fromEquirectangular(dusk); sc.environment = this.env.texture; dusk.dispose(); pm.dispose(); // what the glass reflects
+      const spot = this.spot = new T.SpotLight('#fff4e2', 3.2, 0, .62, .55, 0); spot.position.set(0, 34, 0); sc.add(spot, spot.target); const fill = this.fill = new T.PointLight('#ffe9cf', 26, 0, .9); fill.position.set(0, 10, 0); sc.add(fill);
+    }
+    this.built = stands(v, L, event.home, shell, event); sc.add(this.built);
+    BUILD[event.stage](sc, v, event, L); this.site = new T.Group(); (this.nba ? building(this.site, v, BUILDINGS[event.at], event) : outside(this.site, v, venueName, event.home)); sc.add(this.site); if (this.site.roofSign) shell.add(this.site.roofSign);
+    const chair = join([[at(new T.BoxGeometry(.46, .08, .42), 0, .42, 0), '#fff'], [at(new T.BoxGeometry(.46, .44, .07), 0, .66, .24), '#e4e4e4'], ...(this.nba ? [[at(new T.BoxGeometry(.36, .1, .06), 0, .92, .25), '#cfcfcf']] : [])]);
     const all = [...v.seats, ...(v.closedSeats || [])];
     const seats = this.seats = new T.InstancedMesh(chair, lam('#fff', { vertexColors: true }), all.length); all.forEach((s, i) => { place(seats, i, s); seats.setColorAt(i, C('#fff')); }); sc.add(seats);
     // Invisible sloping sheets just over each block of seats, to find what the pointer is on. Never drawn.
@@ -400,7 +384,19 @@ export class SeatView {
     }
     // Pins and row letters are drawn on top of everything, in their own scene
     this.over = new T.Scene(); this.pins = new T.Group(); this.over.add(this.pins); this.hoverPin = this.makePin('#ffb199'); this.hoverPin.visible = false; this.over.add(this.hoverPin);
-    this.dress();
+    if (this.nba) { // a fuller chair, for the few hundred seats around you
+      const c = [[new T.BoxGeometry(.43, .09, .42).rotateX(-.06).translate(0, .43, -.01), '#ffffff'], [new T.BoxGeometry(.43, .3, .07).rotateX(.1).translate(0, .64, .23), '#f2f2f2'], [new T.BoxGeometry(.39, .16, .06).rotateX(.14).translate(0, .86, .26), '#e2e2e2'], [new T.BoxGeometry(.3, .06, .05).rotateX(.14).translate(0, .96, .27), '#d2d2d2'], [new T.BoxGeometry(.4, .36, .02).rotateX(.1).translate(0, .66, .275), '#55555c'], [at(new T.BoxGeometry(.05, .42, .06), 0, .2, .1), '#77777f']];
+      for (const x of [-.24, .24]) c.push([at(new T.BoxGeometry(.045, .04, .34), x, .63, .04), '#26262b'], [at(new T.BoxGeometry(.035, .24, .05), x, .51, .16), '#33333a']); c.push([at(new T.CylinderGeometry(.045, .038, .07, 10, 1, true), .24, .6, .33), '#26262b']);
+      this.close = new T.InstancedMesh(join(c), new T.MeshStandardMaterial({ vertexColors: true, roughness: .5 }), 500); this.close.count = 0; this.close.frustumCulled = false; sc.add(this.close); this.swapped = [];
+    }
+    this.lifted = 1; this.dress(); clearTimeout(this.opening);
+    if (this.nba && !this.calm.matches) { this.roof = true; this.lifted = 0; this.dress(); this.opening = setTimeout(() => { if (this.roof && this.mode === 'model') { this.setRoof(false); this.onRoof?.(); } }, 1500); } // see the arena first, then the roof lifts off
+  }
+  /** Swap the simple chairs near you for detailed ones, and back. */
+  upClose(on) {
+    if (!this.close) return; const zero = new T.Matrix4().makeScale(0, 0, 0), all = this.v.seats; for (const i of this.swapped) place(this.seats, i, all[i]); this.swapped = []; const s = this.seat;
+    if (on && s) { const near = all.filter(x => Math.abs(x.x - s.x) < 9 && Math.abs(x.z - s.z) < 9 && Math.abs(x.y - s.y) < 6 && x !== s).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z)).slice(0, 500), c = C(this.L.seat); near.forEach((x, k) => { place(this.close, k, x); this.close.setColorAt(k, c); this.seats.setMatrixAt(x.i, zero); this.swapped.push(x.i); }); this.seats.setMatrixAt(s.i, zero); this.swapped.push(s.i); this.close.count = near.length; this.close.instanceMatrix.needsUpdate = true; if (this.close.instanceColor) this.close.instanceColor.needsUpdate = true; } else this.close.count = 0;
+    this.seats.instanceMatrix.needsUpdate = true;
   }
   makePin(color) {
     const pin = new T.Group(), m = glow(color, { depthTest: false, transparent: true });
@@ -410,13 +406,14 @@ export class SeatView {
   dress() {
     const m = this.look_ === 'model', L = this.L, i = this.info, sc = this.scene; if (!sc) return;
     this.own.visible = !m; this.day.visible = m; this.shell.visible = !m || this.roof; if (this.rows) this.rows.visible = m && !this.roof;
-    if (this.site.full) { this.site.full.visible = m && this.roof; this.site.cut.visible = !this.site.full.visible; this.site.near.scale.y = this.roof ? 1 : .06; this.site.visible = m; }
+    if (this.nba) { this.site.full.visible = m && (this.roof || this.lifted < 1); sc.environmentIntensity = m ? .6 : .12; this.spot.intensity = m ? .9 : 3.2; this.fill.intensity = m ? 8 : 26; this.r.toneMappingExposure = m ? (this.site.full.visible ? 1.25 : 1) : 1.05; this.site.edge.visible = !this.site.full.visible; this.site.visible = m; this.shell.visible = !m; this.built.visible = this.seats.visible = !m || !this.roof || this.lifted > 0; this.upClose(!m); this.r.shadowMap.needsUpdate = true; }
     this.pins.visible = m && !this.roof; if (!m) this.hoverPin.visible = false;
     // The theatre's balconies overhang: slice off whatever is above the rows being chosen from
     const slice = m && this.focus && this.v.key === 'theatre', t = this.focus?.tier;
     this.slice = slice ? [new T.Plane(new T.Vector3(0, -1, 0), t.y0 + (t.rows - 1) * t.rise + 1.02)] : [];
     for (const f of this.built.fronts) f.visible = !slice || f.tier.y0 <= t.y0;
-    sc.background = C(m ? i?.back || '#efe4f3' : L.sky); sc.fog = !m && this.v.key === 'stadium' ? new T.Fog(L.sky, 120, 420) : null;
+    sc.background = this.nba ? (m ? this.sky ||= canvasTex(8, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#2b2350'); g.addColorStop(.45, '#8a4f7d'); g.addColorStop(.8, '#e79a78'); g.addColorStop(1, '#f3c79a'); x.fillStyle = g; x.fillRect(0, 0, w, h); }) : C(L.sky)) : C(m ? i?.back || '#efe4f3' : L.sky); sc.fog = !m && this.v.key === 'stadium' ? new T.Fog(L.sky, 120, 420) : null;
+    if (this.nba) { this.built.standMat.color.set(L.stand); this.built.wallMat.color.set(m ? '#4a4852' : L.wall); return this.paint(); }
     this.built.standMat.color.set(m ? i?.concrete || '#d5ccda' : L.stand); this.built.wallMat.color.set(m ? i?.wall || '#bfb3c6' : L.wall); this.site.ground.color.set(m ? i?.ground || '#dccfe2' : C(L.stand));
     this.paint();
   }
@@ -424,7 +421,7 @@ export class SeatView {
     const m = this.look_ === 'model', i = this.info, s = this.seats, plain = C(this.L.seat);
     if (m && i) {
       const near = !!this.focus, bands = i.bands.map(C), sold = C(i.sold), hot = C('#ff5436'), warm = C('#ffb199'), free = C('#8a4bd6'), n = this.v.seats.length;
-      this.v.seats.forEach((x, k) => s.setColorAt(k, i.mine.has(x.id) ? hot : x === this.hoverSeat ? warm : x.sec.price > i.max || i.taken.has(k) ? sold : near ? free : bands[x.sec.band]));
+      this.v.seats.forEach((x, k) => s.setColorAt(k, i.mine.has(x.id) ? hot : x === this.hoverSeat ? warm : x.sec.price > i.max || i.taken.has(k) ? sold : this.nba && !this.prices ? plain : near && !this.nba ? free : bands[x.sec.band]));
       for (let k = n; k < s.count; k++) s.setColorAt(k, sold);
     } else for (let k = 0; k < s.count; k++) s.setColorAt(k, plain);
     s.instanceColor.needsUpdate = true;
@@ -434,14 +431,20 @@ export class SeatView {
     this.info = info; this.pins.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.pins.clear();
     for (const id of info.mine) { const x = this.v.byId.get(id), p = this.makePin('#ff5436'); p.position.set(x.x, x.y + 1, x.z); this.pins.add(p); }
     if (this.look_ === 'model') { this.dress(); this.draw(); } }
-  setRoof(on) { this.roof = on; this.dress(); if (this.site?.full && this.mode === 'model' && !this.focus) this.fly_(); else this.draw(); }
+  setRoof(on) {
+    this.roof = on; clearTimeout(this.opening); this.opening = null; if (!this.nba) { this.dress(); return this.draw(); }
+    cancelAnimationFrame(this.lifting); const from = this.lifted, to = on ? 0 : 1, t0 = performance.now(), full = this.site.full;
+    const step = now => { const t = this.calm.matches ? 1 : Math.min(1, (now - t0) / 1300), k = t * t * (3 - 2 * t); this.lifted = from + (to - from) * k; full.position.y = this.lifted ** 2 * 150; if (t === 1) this.dress(); this.draw(); if (t < 1 && this.site?.full === full) this.lifting = requestAnimationFrame(step); };
+    this.lifted = Math.max(.001, Math.min(.999, from)); this.dress(); this.lifting = requestAnimationFrame(step); if (this.mode === 'model' && !this.focus) this.fly_();
+  }
+  setPrices(on) { this.prices = on; this.paint(); this.draw(); }
   /** Where the camera belongs right now. */
   pose() {
     const o = new T.Object3D(), k = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
     if (this.mode === 'model' || !this.seat) {
       if (this.focus) return this.closeUp(k);
-      const { back } = outer(this.v), c = new T.Vector3(...FLAT(this.v)), size = this.v.key === 'theatre' ? 24 : this.v.hx + back;
-      const d = (this.roof && this.site.full ? this.site.size * 2.7 : size * 2.6) / Math.min(1.15, k) * this.reach, e = new T.Vector3(Math.sin(this.turn) * Math.cos(this.tilt), Math.sin(this.tilt), Math.cos(this.turn) * Math.cos(this.tilt)).multiplyScalar(d).add(c);
+      const { back } = outer(this.v), c = new T.Vector3(...FLAT(this.v)), size = this.v.key === 'theatre' ? 24 : this.v.hx + back, tilt = this.roof && this.nba ? this.tilt * .52 : this.tilt; if (this.nba) c.y = this.roof ? 14 : 8;
+      const d = (this.roof && this.nba ? this.site.size * 2.15 : size * 2.45) / Math.min(1.15, k) * this.reach, e = new T.Vector3(Math.sin(this.turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(this.turn) * Math.cos(tilt)).multiplyScalar(d).add(c);
       const cam = new T.PerspectiveCamera(); cam.position.copy(e); cam.lookAt(c);
       return { p: e, q: cam.quaternion, fov: 46, near: Math.max(1, d * .05), far: d * 4 + 300 };
     }
@@ -498,10 +501,11 @@ export class SeatView {
   live() {
     cancelAnimationFrame(this.alive); if (this.calm.matches) return;
     const beams = [], concert = this.v.stageFront !== undefined && this.v.key !== 'theatre'; this.scene.traverse(o => { if (o.beam) beams.push(o); });
-    const t0 = performance.now(), end = new T.Vector3(), dir = new T.Vector3(); let last = t0;
+    const t0 = performance.now(), end = new T.Vector3(), dir = new T.Vector3(); let last = t0, slow = 0;
     const step = now => {
       if (this.mode !== 'seat' || !this.scene || this.busy) return;
       const dt = Math.min(.1, (now - last) / 1000), s = (now - t0) / 1000, f = 1 - Math.exp(-dt * 4), k = Math.min(1, s / 2.2); last = now;
+      slow += (dt - slow) * .1; if (slow > .042 && s > .8 && (this.sharp || 2) > .7) { this.sharp = Math.min(2, devicePixelRatio, this.sharp || 2) * .75; slow = 0; this.resize(); } // slow device: draw fewer pixels
       if (this.intro) this.intro = k < 1 ? 1 - k * k * (3 - 2 * k) : 0;
       this.lean.x += (this.aim.x - this.lean.x) * f; this.lean.y += (this.aim.y - this.lean.y) * f;
       beams.forEach((m, i) => {
@@ -509,6 +513,7 @@ export class SeatView {
         if (concert) { end.set(B.x + Math.sin(s * .5 + i * 1.3) * 3 * w, B.y, B.z + Math.sin(s * .7 + i * .9) * 5 * w); dir.copy(end).sub(A).normalize(); m.position.copy(A).addScaledVector(dir, len / 2); m.quaternion.setFromUnitVectors(UP, dir.negate()); }
         m.material.opacity = opacity * (1 + (concert ? .5 : .15) * Math.sin(s * 1.1 + i * 2) * w);
       });
+      for (const t of this.built?.ribbons || []) t.offset.x = s * .012;
       this.render(); this.alive = requestAnimationFrame(step);
     };
     this.alive = requestAnimationFrame(step);
@@ -534,7 +539,7 @@ export class SeatView {
   mark(s) { this.seat = s; }
   /** Fly to a seat and face the action. */
   go(s) { this.mark(s); this.yaw = this.pitch = 0; this.aim = { x: 0, y: 0 }; this.lean = { x: 0, y: 0 }; this.fov = 62; this.mode = 'seat'; this.setHover(null); this.fly_(); }
-  showModel() { if (this.mode === 'model') return; this.mode = 'model'; this.roof = false; this.fly_(); }
+  showModel() { if (this.mode === 'model') return; this.mode = 'model'; this.roof = false; this.lifted = 1; this.fly_(); }
   render() {
     this.canvas.style.touchAction = this.mode === 'model' && this.reach >= .9 ? 'pan-y' : 'none'; // swiping up or down scrolls the page, until zoomed in
     if (!this.scene || !this.w || !this.canvas.clientWidth) return; // nothing to draw while its page is hidden
@@ -547,7 +552,7 @@ export class SeatView {
   draw() { cancelAnimationFrame(this.q); this.q = requestAnimationFrame(() => this.render()); }
   resize() {
     const p = this.canvas.parentElement; this.w = p.clientWidth; if (!this.w) return;
-    this.r.setPixelRatio(Math.min(2, devicePixelRatio)); this.r.setSize(this.w, p.clientHeight, false);
+    this.r.setPixelRatio(Math.min(this.sharp || 2, devicePixelRatio)); this.r.setSize(this.w, p.clientHeight, false);
     this.cam.aspect = this.w / p.clientHeight; this.render();
   }
   /** Zoom by a factor. Zooming in on the whole venue moves in on the seats at the pointer; zooming out from them goes back. */
@@ -635,8 +640,8 @@ export class SeatView {
     });
   }
   dispose() {
-    cancelAnimationFrame(this.fly); cancelAnimationFrame(this.q); this.busy = this.now = null;
+    cancelAnimationFrame(this.fly); cancelAnimationFrame(this.q); cancelAnimationFrame(this.lifting); clearTimeout(this.opening); this.opening = null; this.busy = this.now = null;
     const drop = o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } o.dispose?.(); };
-    this.scene?.traverse(drop); this.over?.traverse(drop); this.slabs?.forEach(drop); this.rows = this.slice = null; this.scene = null; this.event = null;
+    this.scene?.traverse(drop); this.over?.traverse(drop); this.slabs?.forEach(drop); this.rows = this.slice = null; this.env?.dispose(); this.env = this.sky = null; this.scene = null; this.event = null;
   }
 }
