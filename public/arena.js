@@ -42,16 +42,41 @@ const words = (text, color, w, h, halo) => { const W = 1024, H = Math.max(64, Ma
 /** Smallest convex outline around some points, anticlockwise in x and z. */
 const hull = pts => { const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = q => { const o = []; for (const c of q) { while (o.length > 1 && (o.at(-1)[0] - o.at(-2)[0]) * (c[1] - o.at(-2)[1]) - (o.at(-1)[1] - o.at(-2)[1]) * (c[0] - o.at(-2)[0]) <= 0) o.pop(); o.push(c); } o.pop(); return o; }; return [...half(p), ...half(p.reverse())]; };
 const roofTile = color => { const r = rnd(99); return std(repeat(canvasTex(1024, 1024, (x, S) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { x.fillStyle = shade(color, .9 + r() * .14); x.fillRect(i * 64, j * 256, 64, 256); } x.fillStyle = shade(color, .62); for (let i = 0; i < 16; i++) x.fillRect(i * 64, 0, 5, S); for (let j = 0; j < 4; j++) x.fillRect(0, j * 256, S, 4); x.fillStyle = shade(color, 1.15); for (let i = 0; i < 16; i++) x.fillRect(i * 64 + 5, 0, 3, S); })), { roughness: .5, metalness: .15 }); };
-
+// Arenas with a finely detailed outside, modelled in Higgsfield's 3D builder and packed by tools/arena-model.py.
+// r, x, z: the drum it was built as; h: its top; middle: height of the roof in the centre.
+const MODELS = { NYK: { r: 66, x: .05, z: -.35, h: 40, middle: 36.8 } }, ready = {};
+/** Fetches an arena's detailed outside, if it has one. Without it (slow line, old browser) the simpler building is drawn. */
+export function fetchModel(at) {
+  if (!MODELS[at] || ready[at]) return Promise.resolve();
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 6000);
+  return (async () => {
+    const res = await fetch(new URL(`./models/${at}.bin`, import.meta.url), { signal: stop.signal }); if (!res.ok) throw new Error('No model');
+    const data = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(data).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, n))); let o = 4 + n;
+    const linear = Uint16Array.from({ length: 256 }, (_, i) => { const c = i / 255; return Math.round(65535 * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)); });
+    ready[at] = { step: head.step, parts: head.parts.map(p => { const pos = new Int16Array(data, o, p.points * 4); o += p.points * 8; const color = Uint16Array.from(new Uint8Array(data, o, p.points * 4), c => linear[c]); o += p.points * 4; const index = new Uint16Array(data, o, p.corners); o += p.corners * 2 + (p.corners % 2) * 2; return { ...p, pos, color, index }; }) };
+  })().catch(() => {}).finally(() => clearTimeout(t));
+}
+function detailed(g, model, spec, e) {
+  const { r, x, z } = spec, mats = { solid: std(null, { vertexColors: true, roughness: .85 }), glass: new T.MeshStandardMaterial({ vertexColors: true, roughness: .1, metalness: .7, side: T.DoubleSide }), light: new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }) };
+  for (const p of model.parts) { const b = new T.BufferGeometry(); b.setAttribute('position', new T.BufferAttribute(p.pos, 4)); b.setAttribute('color', new T.BufferAttribute(p.color, 4, true)); b.setIndex(new T.BufferAttribute(p.index, 1)); b.computeVertexNormals(); const m = new T.Mesh(b, mats[p.kind]); m.scale.setScalar(1 / model.step); m.castShadow = m.receiveShadow = p.kind === 'solid'; (p.group === 'lid' ? g.full : g.walls).add(m); }
+  add(g.edge, new T.RingGeometry(r - 1.4, r + 1.55, 96), lam('#d8ccb8', { side: T.DoubleSide }), x, 28.78, z, m => { m.rotation.x = -Math.PI / 2; m.receiveShadow = true; }); // caps the wall where the lid lifts off
+  // The name round the rim and over both avenues, and the big screens above the doors
+  const ink = '#2b2a33', w = 36, h = 2.8; for (const a of [Math.PI / 2, 0, -Math.PI / 2, Math.PI]) { const turn = w / (r + 2.1); add(g.full, new T.CylinderGeometry(r + 2.1, r + 2.1, h, 32, 1, true, Math.PI / 2 - a - turn / 2, turn), words(e.place, ink, w, h), x, 38.4, z); }
+  add(g.full, new T.PlaneGeometry(44, 8), words(e.place, C(e.home).getHSL({}).l > .6 ? '#17111a' : e.home, 44, 8), x, spec.middle, z, m => { m.rotation.x = -Math.PI / 2; m.renderOrder = 2; });
+  for (const s of [1, -1]) { const face = m => { m.rotation.y = s * Math.PI / 2; };
+    add(g.walls, new T.PlaneGeometry(30, 2.1), words(e.place, '#ffffff', 30, 2.1), x + s * (r + 9.86), 8.2, z, face);
+    box(g.walls, 25, 12, 1.2, lam('#111318'), x + s * (r + 2.2), 17.5, z, face); add(g.walls, new T.PlaneGeometry(24, 11), new T.MeshBasicMaterial({ toneMapped: false, map: poster(e, 24 / 11) }), x + s * (r + 2.86), 17.5, z, face); }
+}
 /** The arena from outside. A podium on the building's true footprint, the hall above it, and a lid (g.full) that comes off to show the seats. */
 export function building(g, v, b, e) {
-  const look = LOOKS[e.at], pts = []; for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
+  const look = LOOKS[e.at], spec = MODELS[e.at], model = ready[e.at], pts = []; for (let i = 0; i < b.p.length; i += 2) pts.push([b.p[i], b.p[i + 1]]);
   if (pts.reduce((s, [x, z], i) => { const [a, c] = pts.at(i - 1); return s + a * z - x * c; }, 0) < 0) pts.reverse();
-  const rim = outline(v, 1.5), last = v.tiers.at(-1), bowl = last.y0 + last.rows * last.rise + 1.6, H = Math.max(b.h * .85, roofY(v) + 1);
+  const rim = outline(v, 1.5), last = v.tiers.at(-1), bowl = last.y0 + last.rows * last.rise + 1.6, H = model ? spec.h : Math.max(b.h * .85, roofY(v) + 1);
   // The hall: an oval inside the footprint, or the footprint itself without its small notches
   const h0 = hull(pts), lo = [0, 1].map(k => Math.min(...h0.map(q => q[k]))), hi = [0, 1].map(k => Math.max(...h0.map(q => q[k]))), cx = (lo[0] + hi[0]) / 2, cz = (lo[1] + hi[1]) / 2;
   let hall = h0; if (look.hall) { const [n, round] = look.hall; let a = (hi[0] - lo[0]) / 2 * .97, c = (hi[1] - lo[1]) / 2 * .97; if (round) a = c = Math.min(a, c); hall = Array.from({ length: 96 }, (_, i) => { const t = i / 96 * Math.PI * 2, C1 = Math.cos(t), S1 = Math.sin(t); return [cx + a * Math.sign(C1) * Math.abs(C1) ** (2 / n), cz + c * Math.sign(S1) * Math.abs(S1) ** (2 / n)]; }); }
-  for (let k = 0; k < 12 && rim.some(q => !inside(q, hall)); k++) hall = hall.map(([x, z]) => [cx + (x - cx) * 1.02, cz + (z - cz) * 1.02]);
+  if (model) hall = Array.from({ length: 96 }, (_, i) => [spec.x + (spec.r - .6) * Math.cos(i / 48 * Math.PI), spec.z + (spec.r - .6) * Math.sin(i / 48 * Math.PI)]);
+  else for (let k = 0; k < 12 && rim.some(q => !inside(q, hall)); k++) hall = hall.map(([x, z]) => [cx + (x - cx) * 1.02, cz + (z - cz) * 1.02]);
   const X = Math.max(...hall.map(q => Math.abs(q[0] - cx))), Z = Math.max(...hall.map(q => Math.abs(q[1] - cz))); g.size = Math.hypot(X, Z) * .9;
   const divide = p => { const line = [], run = [0]; p.forEach((a, i) => { const c = p.at(i - 1), L = Math.hypot(a[0] - c[0], a[1] - c[1]), n = Math.max(1, Math.round(L / 4)); for (let k = 0; k < n; k++) line.push([c[0] + (a[0] - c[0]) * k / n, c[1] + (a[1] - c[1]) * k / n]); }); line.forEach((a, i) => { const n = line[(i + 1) % line.length]; run.push(run[i] + Math.hypot(n[0] - a[0], n[1] - a[1])); }); return { line, run }; };
   const body = divide(hall), foot = divide(pts), [shape, tint, rise0] = look.roof, rise = rise0 * (/dome|barrel/.test(shape) ? 1.35 : 1);
@@ -63,14 +88,15 @@ export function building(g, v, b, e) {
     line.forEach((a, i) => { const c = line[(i + 1) % line.length], A = y1(a), D = y1(c), a0 = out(a), c0 = out(c), u0 = run[i] / 8, u1 = run[i + 1] / 8, l0 = y0(a), l1 = y0(c); if (A - l0 < .01 && D - l1 < .01) return; p.push(a0[0], l0, a0[1], c0[0], D, c0[1], c0[0], l1, c0[1], a0[0], l0, a0[1], a0[0], A, a0[1], c0[0], D, c0[1]); uv.push(u0, l0 / 8, u1, D / 8, u1, l1 / 8, u0, l0 / 8, u0, A / 8, u1, D / 8); });
     if (p.length) { const m = mesh(to, p, uv, mat); m.castShadow = m.receiveShadow = true; } };
   const slab = (to, p, y, mat, hole) => { const sh = new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z))); if (hole) sh.holes.push(new T.Path(hole.map(([x, z]) => new T.Vector2(x, -z)))); add(to, new T.ShapeGeometry(sh), mat, 0, y, 0, m => { m.rotation.x = -Math.PI / 2; m.receiveShadow = true; }); };
+  const deck = roofTile('#8d8a96'); deck.map.repeat.set(1 / 40, 1 / 40);
+  slab(walls, hall, bowl - .15, deck, rim); g.edge = new T.Group(); g.add(g.edge); strip(g.edge, body, bowl - .5, bowl + .9, lam('#d9d9de', { side: T.DoubleSide }), model ? 2.15 : 1.7); strip(walls, divide(rim), 0, bowl, lam('#3b3943', { side: T.DoubleSide }));
+  if (model) return detailed(g, model, spec, e);
   // Walls: bands from the ground up, wavy where the real ones swoop. Whatever is above the top row belongs to the lid.
   const crest = q => H + Math.max(0, lift(q[0], q[1], 1)), swoop = look.swoop || 0, wave = (q, k) => swoop * Math.sin(Math.atan2(q[1] - cz, q[0] - cx) * 2 + k * 1.9 + .6), mats = look.walls.map(([kind, color]) => wallMat(kind, color)), pod = Math.min(9, H * .28);
   let from = () => 0; look.walls.forEach(([, , share], i) => { const end = i === look.walls.length - 1, to = end ? crest : q => H * share + wave(q, i), y0 = from, step = i * .5 * (swoop ? 1.6 : 1);
     strip(walls, body, q => Math.min(bowl, y0(q)), q => Math.min(bowl, to(q)), mats[i], step); strip(full, body, q => Math.max(bowl, y0(q)), q => Math.max(bowl, to(q)), mats[i], step);
     if (!end) { const trim = lam(shade(look.walls[i + 1][1], .7), { side: T.DoubleSide }); strip(walls, body, q => Math.min(bowl, to(q) - .3), q => Math.min(bowl, to(q) + .3), trim, step + .7); } from = to; });
-  const deck = roofTile('#8d8a96'); deck.map.repeat.set(1 / 40, 1 / 40);
   strip(walls, foot, 0, pod, mats[0], .3); strip(walls, foot, pod, pod + .7, lam(shade(look.walls.at(-1)[1], .85), { side: T.DoubleSide }), .7); slab(walls, pts, pod + .1, lam('#8a8791'), rim.every(q => inside(q, pts)) ? rim : rim.map(([x, z]) => [x * .93, z * .93]));
-  slab(walls, hall, bowl - .15, deck, rim); g.edge = new T.Group(); g.add(g.edge); strip(g.edge, body, bowl - .5, bowl + .9, lam('#d9d9de', { side: T.DoubleSide }), 1.7); strip(walls, divide(rim), 0, bowl, lam('#3b3943', { side: T.DoubleSide }));
   // Roof: rings of the outline drawn in towards the middle, raised by the roof's own shape
   const ks = [1, .92, .8, .66, .5, .34, .18, .001], p = [], uv = [], q = (a, k) => { const x = cx + (a[0] - cx) * k, z = cz + (a[1] - cz) * k; return [x, H + lift(x, z, k), z]; };
   for (let r = 0; r + 1 < ks.length; r++) body.line.forEach((a, i) => { const c = body.line[(i + 1) % body.line.length], A = q(a, ks[r]), B = q(c, ks[r]), D = q(c, ks[r + 1]), E = q(a, ks[r + 1]); for (const t of [A, D, B, A, E, D]) { p.push(...t); uv.push(t[0] / (shape === 'diamond' ? 12 : 40), t[2] / (shape === 'diamond' ? 12 : 40)); } });

@@ -4,6 +4,7 @@ import { UPDATED } from './games.js';
 import { SIZE, LAND, BORDERS, NEIGHBOURS, SPOTS } from './usmap.js';
 import { buildVenue, priceVenue, bestSeats, describe } from './venues.js';
 import { SeatView } from './scene.js';
+import { fetchModel } from './arena.js';
 import { openStore } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -67,7 +68,8 @@ async function showEvent(e) {
   $('e-price').innerHTML = (e.real ? `Real tickets for this game: <b>${money(e.lo)} to ${money(e.hi)}</b>, ${e.listed.toLocaleString('en')} listed on <a href="${esc(e.link)}" target="_blank" rel="noopener">Vivid Seats</a>, checked ${dayOf(UPDATED)}. ` : 'No real listing found for this game, so prices follow an ordinary game here. ') + 'The price of each section is estimated from its view.';
   const prices = venue.open.map(s => s.price), lo = Math.min(...prices), hi = Math.max(...prices);
   Object.assign($('f-max'), { min: lo, max: hi, value: hi }); maxPrice = hi; $('f-out').textContent = money(hi);
-  try { await refresh(); } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
+  const model = fetchModel(e.at);
+  try { await refresh(); await model; } catch (x) { if (event === e) $('v-load').textContent = x.message; return; }
   if (event !== e) return;
   try {
     view ||= new SeatView($('view')); view.onPick = pick3d; view.onHover = caption; view.onFocus = moveTo; view.onRoof = caption; view.onVeil = o => { $('veil').style.opacity = o; }; view.load(e, venue, e.place); view.resize(); $('v-load').hidden = true;

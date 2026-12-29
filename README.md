@@ -54,6 +54,7 @@ Later pushes to `main` redeploy the site; bookings stay on the disk. Run one cop
 | `public/venues.js` | Geometry of every venue. The 3D model, prices and server all use it |
 | `public/looks.js` | How each arena looks: wall materials, roof shape, scoreboard, court, championship years, special features |
 | `public/arena.js` | Draws that: the building outside, and the court, lights, scoreboard and banners inside |
+| `public/models/` | Finely detailed outsides, so far Madison Square Garden. Modelled in Higgsfield's 3D builder, packed by `tools/arena-model.py`. The simpler building shows if one cannot load |
 | `public/scene.js` | The 3D view (three.js): stands, seats, cameras, picking |
 | `public/app.js`, `store.js` | The interface, and its link to the API |
 
